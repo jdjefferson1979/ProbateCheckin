@@ -1,0 +1,35 @@
+[Unit]
+Description=Court check-in API (demo) for the touchscreen kiosk and staff board
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/checkin
+ExecStart=/usr/bin/python3 /opt/checkin/checkin_api.py
+Environment=CHECKIN_DEMO=1
+Environment=CHECKIN_HOST=127.0.0.1
+Environment=CHECKIN_PORT=5001
+Environment=CHECKIN_DB=/var/lib/checkin/checkin.db
+Environment=PYTHONUNBUFFERED=1
+# systemd creates /var/lib/checkin owned by www-data
+StateDirectory=checkin
+Restart=on-failure
+RestartSec=3
+
+# Hardening: the API can only write to its own state directory
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

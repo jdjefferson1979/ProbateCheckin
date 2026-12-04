@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Court Arrivals Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a clerk's working screen: quiet, exact, readable at a glance from across the counter
+   IDEA: the courtroom clerk's printed daily docket, ticked off as people arrive
+   PICTURE: a large ruled docket table with arrival stamps
+   COLOUR and TYPE: courthouse green header, limestone page, coral only for missed hearings; Public Sans
+   LAYOUT: header band, summary figures, filters, then the full-width docket table */
+:root{color-scheme:dark;
+  --bg:#111d19;--panel:#182823;
+  --ink:#eef0ea;--soft:#a7b5ae;--line:#2c443c;
+  --head:#173029;--on:#f3f1ea;--muted:#b9c8c1;
+  --ok:#46b77a;--okbg:#1a3a2a;--acc:#e8613f;--accbg:#3a221c;--due:#e2c15a}
+:root[data-theme=light]{color-scheme:dark}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.demo{background:var(--acc);color:#fff;text-align:center;font-size:13px;padding:5px 12px}
+header{background:var(--head);color:var(--on);display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;padding:16px max(4vw,16px)}
+header .t{flex:1 1 260px}header h1{margin:0;font-size:clamp(24px,3vw,32px);line-height:1.1}header .sub{color:var(--muted);font-size:14px}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--on)}
+.live.off{color:#ffb4a3}.live.off i{background:#e8613f;animation:none}
+.live i{width:10px;height:10px;border-radius:50%;background:#46b77a;box-shadow:0 0 0 0 #46b77a99;animation:ping 2s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 10px #46b77a00}100%{box-shadow:0 0 0 0 #46b77a00}}
+.clock{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.hbtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #ffffff40;color:var(--on);text-decoration:none;font-size:15px;font-weight:600}
+.hbtn:hover{background:#ffffff14}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,32px) max(4vw,14px);display:flex;flex-direction:column;gap:20px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.fig b{display:block;font-size:clamp(30px,4vw,42px);line-height:1.05;font-variant-numeric:tabular-nums}
+.fig span{color:var(--soft);font-size:14px}
+.fig.ok b{color:var(--ok)}.fig.miss b{color:var(--acc)}.fig.due b{color:var(--due)}
+.meter{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:10px}.meter i{display:block;height:100%;background:var(--ok);transition:width .4s}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.seg button{min-height:44px;padding:0 14px;font-weight:600;font-size:15px;border-right:1px solid var(--line)}.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+select,input[type=search]{min-height:44px;font-size:16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+input[type=search]{flex:1 1 200px;max-width:320px}
+.grid{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(0,1fr);gap:20px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.card h2{font-size:17px;margin:0;padding:14px 18px;border-bottom:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--soft);font-weight:600;padding:10px 12px;border-bottom:2px solid var(--ink)}
+td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
+td .s{display:block;color:var(--soft);font-size:13px}
+.room{display:inline-grid;place-items:center;min-width:48px;height:32px;padding:0 8px;border-radius:8px;background:var(--head);color:var(--on);font-weight:800}
+.pill{display:inline-block;white-space:nowrap;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px}
+.pill.in{background:var(--okbg);color:var(--ok)}.pill.wait{background:var(--line);color:var(--soft)}.pill.miss{background:var(--accbg);color:var(--acc)}.pill.due,.pill.part{background:#3a3216;color:var(--due)}
+.fig.part b{color:var(--due)}
+td.acts{white-space:nowrap}td.acts .sbtn+.sbtn{margin-left:6px}
+.sbtn{min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);font-weight:600;font-size:14px;white-space:nowrap;background:var(--panel)}
+.sbtn.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+tr.flash td{animation:flash 2.5s ease-out}
+@keyframes flash{0%{background:var(--okbg)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){tr.flash td,.live i{animation:none}}
+.none{padding:22px 18px;color:var(--soft);margin:0}
+.foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.note{font-size:14px;color:var(--soft);margin:0;border-left:3px solid var(--acc);padding-left:12px;max-width:80ch}
+#msg{font-size:14px;color:var(--soft)}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(7em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft);font-size:13px}.stack td:empty{display:none}}
+.grid{grid-template-columns:minmax(0,1fr)}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="demo" id="demo" hidden>Demo mode: fictional people and cases.</div>
+<header>
+  <div class="t"><h1>Arrivals board</h1><div class="sub" id="courtName">Loading…</div></div>
+  <span class="live" id="live" title="Updates every few seconds from the Pi"><i></i>Live</span>
+  <span class="clock" id="clock">--:--</span>
+</header>
+<div class="wrap">
+  <div class="figs">
+    <div class="fig ok"><b id="fIn">0</b><span id="fInTxt">checked in</span><div class="meter"><i id="fBar" style="width:0"></i></div></div>
+    <div class="fig part"><b id="fPart">0</b><span>checked in, but not all parties here</span></div>
+    <div class="fig"><b id="fWait">0</b><span>still expected today</span></div>
+    <div class="fig due"><b id="fDue">0</b><span>due in the next 30 minutes, not here yet</span></div>
+    <div class="fig miss"><b id="fMiss">0</b><span>hearing time passed, not checked in</span></div>
+  </div>
+
+  <div class="bar">
+    <div class="seg" id="statusSeg"><button data-f="all">All</button><button data-f="in">Checked in</button><button data-f="part">Partial</button><button data-f="wait">Not yet</button><button data-f="miss">Missed</button></div>
+    <input type="search" id="q" placeholder="Search name or case number" aria-label="Search name or case number">
+  </div>
+
+  <div class="grid">
+    <div class="card"><h2 id="tblTitle">Today's docket</h2>
+      <table class="stack"><thead><tr><th>Time</th><th>Name</th><th>Case</th><th>Room</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+      <p class="none" id="empty" hidden>No hearings match these filters.</p>
+    </div>
+  </div>
+
+  <div class="foot">
+    <a class="sbtn" href="api/staff/export.csv" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">Download CSV</a>
+    <button class="sbtn" id="copy">Copy check-ins as CSV</button>
+    <button class="sbtn" id="clear">Clear all check-ins</button>
+    <span id="msg"></span>
+  </div>
+</div>
+
+<script>
+{
+/* Staff arrivals board: polls the Pi's API at ./api/staff/ every 3 seconds. */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const t12=t=>{let[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+' '+ap};
+const fmt=ms=>new Date(ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const minutes=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+const nowMin=()=>{const n=new Date();return n.getHours()*60+n.getMinutes()};
+let data=null,rev=-1,lastMin=-1,F={status:'all',q:''},seen=new Set(),armed=false;
+
+async function api(path,body){
+  const o={cache:'no-store'};
+  if(body!==undefined){o.method='POST';o.headers={'Content-Type':'application/json'};o.body=JSON.stringify(body)}
+  const r=await fetch('api/'+path,o);let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+function online(ok){const l=$('live');l.classList.toggle('off',!ok);l.lastChild.textContent=ok?'Live':'Offline: cannot reach the Pi'}
+function state(h){if(h.checked)return h.checked.all_present===false?'part':'in';const diff=minutes(h.time)-nowMin();return diff<0?'miss':diff<=30?'due':'wait'}
+
+async function load(force){
+  try{
+    const d=await api('staff/docket');online(true);$('demo').hidden=!d.demo;
+    const m=nowMin();
+    if(force||!data||d.rev!==rev||m!==lastMin||d.court!==data.court||d.county!==data.county){
+      const ctl=!data||d.court!==data.court||d.county!==data.county;
+      data=d;rev=d.rev;lastMin=m;$('courtName').textContent=d.name;
+      if(ctl)controls();render();
+    }
+  }catch(e){online(false)}
+}
+function controls(){
+  $('statusSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===F.status));
+}
+function render(){
+  if(!data)return;
+  const hs=data.hearings,st=hs.map(h=>({h,s:state(h)})),n=k=>st.filter(x=>x.s===k).length,cin=n('in')+n('part');
+  $('fIn').textContent=cin;$('fInTxt').textContent=`of ${hs.length} checked in`;$('fBar').style.width=(hs.length?cin/hs.length*100:0)+'%';
+  $('fWait').textContent=n('wait')+n('due');$('fDue').textContent=n('due');$('fMiss').textContent=n('miss');$('fPart').textContent=n('part');
+  const q=F.q.trim().toLowerCase();
+  const rows=st.filter(({h,s})=>(F.status==='all'||(F.status==='wait'?(s==='wait'||s==='due'):F.status==='in'?(s==='in'||s==='part'):s===F.status))&&(!q||(h.first+' '+h.last).toLowerCase().includes(q)||h.cs.toLowerCase().includes(q)))
+    .sort((a,b)=>a.h.time.localeCompare(b.h.time)||a.h.last.localeCompare(b.h.last));
+  const label={in:'Checked in',part:'Partial',wait:'Expected',due:'Due soon',miss:'Not arrived'};
+  $('rows').innerHTML=rows.map(({h,s})=>{const c=h.checked,fresh=armed&&c&&!seen.has(h.id+':'+s);
+    return `<tr class="${fresh?'flash':''}"><td class="nw"><b>${t12(h.time)}</b></td><td><b>${esc(h.first)} ${esc(h.last)}</b><span class="s">${esc(h.type)} · ${esc(h.judge)}</span></td><td class="nw">${esc(h.cs)}</td><td><span class="room">${esc(h.room)}</span></td>
+    <td><span class="pill ${s}">${label[s]}${c?' · '+esc(fmt(c.at)):''}</span>${s==='part'?'<span class="s">Some parties not here yet</span>':c&&c.all_at&&c.all_at!==c.at?'<span class="s">All parties here '+esc(fmt(c.all_at))+'</span>':''}${c&&c.source==='staff'?'<span class="s">by staff</span>':''}</td>
+    <td class="acts">${s==='part'?`<button class="sbtn go" data-id="${esc(h.id)}" data-a="parties">All here</button>`:''}<button class="sbtn ${c?'':'go'}" data-id="${esc(h.id)}" data-a="${c?'undo':'checkin'}">${c?'Undo':'Check in'}</button></td></tr>`}).join('');
+  $('empty').hidden=rows.length>0;
+  $('tblTitle').textContent=F.status==='all'&&!q?"Today's docket":`Today's docket · ${rows.length} shown`;
+  $('rows').querySelectorAll('[data-id]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('staff/'+b.dataset.a,b.dataset.a==='parties'?{id:b.dataset.id,all:true}:{id:b.dataset.id})}catch(e){$('msg').textContent=e.message}load(true)});
+  seen=new Set(st.filter(x=>x.h.checked).map(x=>x.h.id+':'+x.s));armed=true;
+}
+
+$('statusSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{F.status=b.dataset.f;controls();render()});
+$('q').oninput=e=>{F.q=e.target.value;render()};
+let clearArmed=false;
+$('clear').onclick=async()=>{
+  if(!clearArmed){clearArmed=true;$('clear').textContent='Tap again to clear';setTimeout(()=>{clearArmed=false;$('clear').textContent='Clear all check-ins'},3000);return}
+  clearArmed=false;$('clear').textContent='Clear all check-ins';
+  try{const r=await api('staff/clear',{});$('msg').textContent=`Cleared ${r.cleared} check-in${r.cleared===1?'':'s'}.`}catch(e){$('msg').textContent=e.message}
+  load(true);
+};
+$('copy').onclick=async()=>{
+  try{const r=await fetch('api/staff/export.csv',{cache:'no-store'});const t=await r.text();await navigator.clipboard.writeText(t);$('msg').textContent='Copied to the clipboard.'}
+  catch(e){$('msg').textContent='Copy was blocked. Use Download CSV instead.'}
+};
+function tick(){$('clock').textContent=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
+tick();setInterval(tick,15000);
+load(true);setInterval(()=>load(false),3000);
+}
+</script>
+</body>
+</html>

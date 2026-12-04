@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Court Check-In Kiosk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, civic, plain-spoken; large and patient for nervous visitors
+   IDEA: the docket board and clerk's window at a county courthouse door
+   PICTURE: the kiosk itself fills the screen: touch keyboard, hearing cards, a huge courtroom number on success
+   COLOUR and TYPE: courthouse green ground, limestone panels, one coral signal accent; Public Sans throughout
+   LAYOUT: header strip, one centred task column, staff screen runs on a separate PC (staff.html) */
+:root{color-scheme:dark;
+  --bg:#10221d;--bg2:#173029;
+  --on:#f3f1ea;--muted:#9fb3aa;
+  --panel:#1a2e28;--ink:#eef0ea;--soft:#a7b5ae;
+  --line:#2c443c;--key:#24403a;
+  --acc:#e8613f;--ok:#46b77a;--bad:#d23b3b}
+:root[data-theme=light]{color-scheme:dark}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--on);font:17px/1.5 "Public Sans",system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.kiosk{min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(4vw,16px);background:var(--bg2);border-bottom:1px solid #ffffff1a}
+.seal{width:44px;height:44px;flex:none}
+.court{flex:1 1 220px}.court b{display:block;font-size:20px;line-height:1.15}.court span{color:var(--muted);font-size:14px}
+.clock{text-align:right;font-variant-numeric:tabular-nums}.clock b{display:block;font-size:24px;line-height:1.1}.clock span{color:var(--muted);font-size:14px}
+.hbtn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #ffffff40;font-size:15px;font-weight:600}
+.hbtn:hover{background:#ffffff14}
+.demo{background:var(--acc);color:#fff;text-align:center;font-size:13px;padding:5px 12px}
+.offline{background:#8f1d1d;color:#fff;text-align:center;font-weight:600;padding:10px 12px}
+main{flex:1;display:flex;justify-content:center;padding:clamp(20px,4vw,48px) max(4vw,14px)}
+.col{width:100%;max-width:980px;display:flex;flex-direction:column;gap:22px}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0;font-weight:800;text-wrap:balance}
+.lead{color:var(--muted);font-size:19px;margin:0;max-width:62ch}
+/* attract */
+.attract{flex:1;display:grid;place-items:center;text-align:center;gap:28px;width:100%;min-height:60vh;border-radius:24px;padding:24px}
+.ring{width:min(260px,60vw);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#ff8a6a,var(--acc) 60%,#b9442a);box-shadow:0 30px 60px -20px #0008,inset 0 -10px 30px #0003;position:relative}
+.ring::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:3px solid #e8613f88;animation:pulse 2.4s ease-out infinite}
+.ring svg{width:46%;height:46%}
+@keyframes pulse{0%{transform:scale(.92);opacity:1}100%{transform:scale(1.18);opacity:0}}
+@media (prefers-reduced-motion:reduce){.ring::after{animation:none}}
+.stats{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 28px;color:var(--muted);font-size:16px}.stats b{color:var(--on)}
+/* panels */
+.panel{background:var(--panel);color:var(--ink);border-radius:20px;padding:clamp(18px,3vw,30px);box-shadow:0 24px 50px -28px #000a}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{min-height:52px;padding:0 22px;border-radius:12px;font-weight:600;border:2px solid #ffffff40}
+.tab[aria-pressed=true]{background:var(--on);color:#15241f;border-color:var(--on)}
+.field{display:flex;align-items:center;gap:14px;min-height:84px;border-radius:14px;border:2px solid var(--line);padding:0 20px;font-size:clamp(28px,4.5vw,42px);font-weight:800;letter-spacing:.02em;background:#13241f}
+.field .ph{color:var(--soft);font-weight:400;font-size:clamp(18px,2.6vw,24px);letter-spacing:0}
+.caret{width:3px;height:1.1em;background:var(--acc);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.hint{color:var(--soft);font-size:15px;margin:10px 2px 0}
+.kb{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.kr{display:flex;gap:8px;justify-content:center}
+.k{flex:1 1 0;max-width:78px;min-height:62px;border-radius:12px;background:var(--key);color:var(--ink);font-size:24px;font-weight:600;box-shadow:0 3px 0 var(--line)}
+.k:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+.k.w{max-width:170px;flex-grow:2;font-size:17px}
+.pad .k{max-width:120px;min-height:72px;font-size:30px}
+.actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between}
+.btn{min-height:64px;padding:0 30px;border-radius:14px;font-weight:800;font-size:20px}
+.btn.go{background:var(--acc);color:#fff;box-shadow:0 10px 24px -12px #e8613f}
+.btn.go:disabled{opacity:.4;cursor:not-allowed}
+.btn.ghost{border:2px solid #ffffff55}
+/* results */
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+.card{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;align-items:center;text-align:left;background:var(--panel);color:var(--ink);border-radius:18px;padding:20px;min-height:120px;box-shadow:0 18px 34px -24px #000a;border:2px solid transparent}
+.card:hover{border-color:var(--acc)}
+.card .t{grid-row:span 3;font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1}
+.card .t small{display:block;font-size:14px;font-weight:600;color:var(--soft);margin-top:4px}
+.card .n{font-size:22px;font-weight:800;line-height:1.2}
+.card .m{color:var(--soft);font-size:15px}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--ok);color:#fff;margin-top:4px;justify-self:start}
+.empty{background:var(--panel);color:var(--ink);border-radius:18px;padding:26px}
+.empty p{margin:6px 0 0;color:var(--soft)}
+/* confirm */
+.cf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:10px 18px;margin:16px 0 0;font-size:18px}
+.facts dt{color:var(--soft)}.facts dd{margin:0;font-weight:600}
+.dots{display:flex;gap:14px;justify-content:center;margin:8px 0 4px}
+.dots i{width:22px;height:22px;border-radius:50%;border:3px solid var(--soft)}
+.dots i.f{background:var(--ink);border-color:var(--ink)}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.err{color:var(--bad);font-weight:600;text-align:center;min-height:1.5em;margin:6px 0 0}
+/* all parties? pop-up */
+.modal{position:fixed;inset:0;z-index:20;background:#061210b3;display:grid;place-items:center;padding:20px;animation:fade .18s ease-out}
+.dlg{width:min(780px,100%);max-height:calc(100vh - 40px);overflow:auto;background:var(--panel);color:var(--ink);border-radius:26px;padding:clamp(22px,4vw,40px);box-shadow:0 40px 80px -30px #000;display:flex;flex-direction:column;gap:14px;animation:pop .22s ease-out}
+.dlg .ok{display:flex;align-items:center;gap:10px;color:var(--ok);font-weight:800;font-size:18px}
+.tick.sm{width:32px;height:32px}
+.dlg .sub{margin:0;color:var(--soft);font-size:19px;max-width:60ch}
+.dlg .who{margin:0;padding:12px 16px;border-radius:12px;background:#13241f;color:var(--soft);font-size:17px}.dlg .who b{color:var(--ink);font-size:19px}
+.dlg .ask{margin-top:6px}
+@keyframes fade{from{opacity:0}}@keyframes pop{from{transform:translateY(16px) scale(.97);opacity:0}}
+@media (prefers-reduced-motion:reduce){.modal,.dlg{animation:none}}
+.ask{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.yn{min-height:150px;border-radius:20px;font-size:clamp(30px,4.5vw,44px);font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;box-shadow:0 18px 34px -24px #000a}
+.yn small{font-size:17px;font-weight:600;opacity:.85}
+.yn.yes{background:var(--ok);color:#fff}.yn.no{background:var(--key);color:var(--ink);border:3px solid var(--line)}
+.yn:active{transform:translateY(2px)}.yn:disabled{opacity:.5}
+.badge.part{background:#c9961a}
+/* done */
+.done{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:stretch}
+.room{background:var(--on);color:#15241f;border-radius:24px;padding:28px;display:flex;flex-direction:column;justify-content:center}
+.room span{font-size:20px;font-weight:600}
+.room b{font-size:clamp(90px,16vw,170px);line-height:.95;font-weight:800;font-variant-numeric:tabular-nums}
+.room em{font-style:normal;font-size:19px;color:#4b5a54}
+.tick{width:64px;height:64px;border-radius:50%;background:var(--ok);display:grid;place-items:center;flex:none}
+.bar{height:6px;border-radius:9px;background:#ffffff26;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);transition:width 1s linear}
+@media(max-width:760px){.cf,.done,.ask{grid-template-columns:minmax(0,1fr)}.clock{text-align:left}.k{min-height:54px;font-size:20px}.kr{gap:5px}.kb{gap:6px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="kiosk">
+  <div class="demo" id="demo" hidden>Demo mode: fictional people and cases</div>
+  <div class="offline" id="offline" hidden>Check-in is temporarily unavailable. Please see the clerk's window.</div>
+  <header>
+    <svg class="seal" id="seal" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="21" fill="#f3f1ea"/><path d="M10 17 22 10l12 7z" fill="#1d3b33"/><g fill="#1d3b33"><rect x="12" y="19" width="3" height="11"/><rect x="18" y="19" width="3" height="11"/><rect x="23" y="19" width="3" height="11"/><rect x="29" y="19" width="3" height="11"/><rect x="10" y="31" width="24" height="3"/></g></svg>
+    <div class="court"><b id="courtName">Loading…</b><span>Visitor check-in · please check in 15 minutes before your hearing</span></div>
+    <div class="clock"><b id="time">--:--</b><span id="date"></span></div>
+  </header>
+  <main><div class="col" id="view"></div></main>
+</div>
+
+
+<script>
+{
+/* Kiosk front end: talks only to the Pi's API at ./api/ (nginx → 127.0.0.1:5001). */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const t12=t=>{let[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+' '+ap};
+const fmt=ms=>new Date(ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+let S={screen:'attract',mode:'name',q:'',results:[],count:null,sel:null,code:'',err:'',done:null,left:0,busy:false};
+let status={total:0,checked:0},courtKey='',idleT=null,doneT=null,countT=null,countSeq=0;
+
+async function api(path,opts){
+  const o=Object.assign({cache:'no-store'},opts||{});
+  if(o.body){o.method='POST';o.headers={'Content-Type':'application/json'};o.body=JSON.stringify(o.body)}
+  const r=await fetch('api/'+path,o);let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok){const e=new Error(j.error||('HTTP '+r.status));e.status=r.status;throw e}
+  return j;
+}
+function online(ok){$('offline').hidden=ok}
+
+async function poll(){
+  try{
+    const s=await api('kiosk/status');online(true);$('demo').hidden=!s.demo;
+    const k=s.court+'|'+s.county,changed=courtKey&&k!==courtKey;
+    courtKey=k;status=s;$('courtName').textContent=s.name;
+    if(changed)go('attract',{q:'',sel:null,code:'',results:[]});
+    else if(S.screen==='attract')render();
+  }catch(e){online(false)}
+}
+
+function go(screen,patch){Object.assign(S,patch||{},{screen});clearInterval(doneT);render();poke()}
+function poke(){clearTimeout(idleT);if(S.screen!=='attract')idleT=setTimeout(()=>go('attract',{q:'',sel:null,code:'',pin:'',err:'',results:[]}),45000)}
+
+const ROWS=['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+const pad=()=>`<div class="kb pad">${['123','456','789'].map(r=>`<div class="kr">${[...r].map(k=>`<button class="k" data-k="${k}">${k}</button>`).join('')}</div>`).join('')}<div class="kr"><button class="k" data-k="CLR" style="font-size:17px">Clear</button><button class="k" data-k="0">0</button><button class="k" data-k="DEL" aria-label="Delete">⌫</button></div></div>`;
+function keyboard(){
+  if(S.mode==='case')return pad();
+  return `<div class="kb">${ROWS.map((r,i)=>`<div class="kr">${[...r].map(k=>`<button class="k" data-k="${k}">${k}</button>`).join('')}${i===2?'<button class="k w" data-k="DEL" aria-label="Delete">⌫ Delete</button>':''}</div>`).join('')}<div class="kr"><button class="k w" data-k="CLR">Clear</button><button class="k w" data-k="-" style="max-width:120px">-</button><button class="k w" data-k=" " style="max-width:260px;flex-grow:4">Space</button></div></div>`;
+}
+const ready=()=>S.mode==='name'?S.q.trim().length>=2:S.q.length===4;
+const qs=()=>`kiosk/search?mode=${S.mode}&q=${encodeURIComponent(S.q.trim())}`;
+function liveCount(){
+  clearTimeout(countT);S.count=null;
+  if(!ready())return;
+  const seq=++countSeq;
+  countT=setTimeout(async()=>{try{const r=await api(qs());if(seq!==countSeq||S.screen!=='search')return;S.count=r.results.length;const h=$('cnt');if(h)h.innerHTML=`<b>${S.count}</b> hearing${S.count===1?'':'s'} match so far.`}catch(e){}},250);
+}
+
+function render(){
+  const v=$('view');
+  if(S.screen==='attract'){
+    v.innerHTML=`<button class="attract" id="start" aria-label="Touch to check in">
+      <div><h1>Check in for your court date</h1><p class="lead" style="margin:14px auto 0">Touch the screen to find your hearing by last name or case number.</p></div>
+      <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 1 1 4 0v6"/><path d="M13 9.5a2 2 0 1 1 4 0V13"/><path d="M17 11.5a2 2 0 1 1 4 0V16a6 6 0 0 1-6 6h-2.5a6 6 0 0 1-4.8-2.4L4 15.5a2 2 0 0 1 3-2.6L9 15V11"/></svg></div>
+      <div class="stats"><span><b>${status.total}</b> hearings today</span><span><b>${status.checked}</b> checked in</span><span>Need help? See the clerk's window</span></div></button>`;
+    $('start').onclick=()=>go('search',{q:'',err:''});
+    return;
+  }
+  if(S.screen==='search'){
+    const ok=ready();
+    v.innerHTML=`<div><h2>${S.mode==='name'?'Type in parties last name':'Type the last 4 digits of your case number'}</h2></div>
+      <div class="tabs"><button class="tab" data-m="name" aria-pressed="${S.mode==='name'}">Last name</button><button class="tab" data-m="case" aria-pressed="${S.mode==='case'}">Case number</button></div>
+      <div class="panel"><div class="field" aria-live="polite">${S.q?esc(S.q):`<span class="ph">${S.mode==='name'?'e.g. JOHNSON':'e.g. 4821'}</span>`}<span class="caret"></span></div>
+      <p class="hint">${S.mode==='name'?'At least 2 letters.':'The last 4 digits of the case number on your notice. Shorter number? Add zeros in front (83 is 0083).'} <span id="cnt">${ok&&S.count!=null?`<b>${S.count}</b> hearing${S.count===1?'':'s'} match so far.`:''}</span></p>${keyboard()}</div>
+      <div class="actions"><button class="btn ghost" id="back">Start over</button><button class="btn go" id="find" ${ok&&!S.busy?'':'disabled'}>${S.busy?'Searching…':'Find my hearing'}</button></div>`;
+    v.querySelectorAll('.tab').forEach(b=>b.onclick=()=>go('search',{mode:b.dataset.m,q:'',count:null}));
+    v.querySelectorAll('.k').forEach(b=>b.onclick=()=>press(b.dataset.k));
+    $('back').onclick=()=>go('attract',{q:''});
+    $('find').onclick=find;
+    return;
+  }
+  if(S.screen==='results'||(S.screen==='parties'&&S.direct)){   /* case-direct */
+    const m=S.results;
+    v.innerHTML=`<div><h2>${m.length?'Tap your hearing':'No hearing found today'}</h2><p class="lead" style="margin-top:8px">${m.length?`Searching for “${esc(S.q.trim())}”. Names are shortened for privacy.`:''}</p>${S.err?`<p class="err" style="text-align:left">${esc(S.err)}</p>`:''}</div>
+      ${m.length?`<div class="list">${m.map((d,i)=>`<button class="card" data-i="${i}" ${S.busy?'disabled':''}><div class="t">${t12(d.time).replace(/ (AM|PM)/,'')}<small>${t12(d.time).slice(-2)}</small></div><div class="n">${esc(d.initial)}. ${esc(d.last)}</div><div class="m">${esc(d.type)} · Courtroom ${esc(d.room)}</div><div class="m">${esc(d.case)}${d.checked_in?(d.partial?' <span class="badge part">Some parties here</span>':' <span class="badge">Checked in</span>'):''}</div></button>`).join('')}</div>`
+      :`<div class="empty"><b style="font-size:20px">Not finding your hearing does not necessarily mean you don't have a court date.</b><p>Check the spelling or try your case number, then see the clerk's window for help.</p></div>`}
+      <div class="actions"><button class="btn ghost" id="back">Search again</button><button class="btn ghost" id="home">Start over</button></div>`;
+    v.querySelectorAll('.card').forEach(b=>b.onclick=()=>pick(m[+b.dataset.i]));
+    $('back').onclick=()=>go('search',{err:''});$('home').onclick=()=>go('attract',{q:'',err:''});
+    if(S.screen==='parties')askParties(v,S.sel);
+    return;
+  }
+  if(S.screen==='confirm'||S.screen==='parties'){
+    const d=S.sel,ask=S.screen==='parties';
+    v.innerHTML=`<div><h2>Is this your hearing?</h2></div>
+      <div class="cf"><div class="panel"><div style="font-size:28px;font-weight:800">${esc(d.initial)}. ${esc(d.last)}</div>
+        <dl class="facts"><dt>Time</dt><dd>${t12(d.time)}</dd><dt>Hearing</dt><dd>${esc(d.type)}</dd><dt>Courtroom</dt><dd>${esc(d.room)}</dd><dt>Judge</dt><dd>${esc(d.judge)}</dd><dt>Case</dt><dd>${esc(d.case)}</dd></dl></div>
+      ${S.needPin?`<div class="panel" id="codeBox"><div style="font-weight:800;font-size:20px;text-align:center">Enter the last 4 digits of your case number</div>
+        <div class="dots">${[0,1,2,3].map(i=>`<i class="${ask||i<S.code.length?'f':''}"></i>`).join('')}</div><p class="err">${esc(S.err)}</p>
+        ${pad()}${d.demo_code?`<p class="hint" style="text-align:center">Demo code for this case: ${esc(d.demo_code)}</p>`:''}</div>`:`<div class="panel" id="codeBox" style="display:flex;flex-direction:column;justify-content:center;gap:16px"><p class="lead" style="margin:0">If this is your hearing, tap below to check in.</p><button class="btn go" id="yes" ${S.busy?'disabled':''}>${S.busy?'Checking in…':'Yes, check me in'}</button><p class="err">${esc(S.err)}</p></div>`}</div>
+      <div class="actions"><button class="btn ghost" id="back">Not me, go back</button></div>`;
+    if(ask){askParties(v,d);return}
+    const yb=$('yes');if(yb)yb.onclick=confirmName;
+    v.querySelectorAll('.k').forEach(b=>b.onclick=()=>pin(b.dataset.k));
+    $('back').onclick=()=>go('results',{code:'',err:''});
+    if(S.err)$('codeBox').classList.add('shake');
+    return;
+  }
+  if(S.screen==='done'){
+    const d=S.done;S.left=12;
+    v.innerHTML=`<div class="row" style="gap:18px;display:flex;align-items:center"><div class="tick"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div><div><h2>${d.already?'You were already checked in!':"You're checked in!"}</h2><p class="lead" style="margin-top:4px">Checked in at ${esc(fmt(d.at))}. ${d.all_present?'Staff will come out to let you know when the Court is ready.':"The clerk will see that some parties haven't arrived yet. Anyone else in your case can check in here when they arrive. Staff will come out to let you know when the Court is ready."}</p></div></div>
+      <div class="done" style="grid-template-columns:minmax(0,1fr)">
+      <div class="panel"><dl class="facts" style="margin:0"><dt>Hearing</dt><dd>${esc(d.type)}</dd><dt>Time</dt><dd>${t12(d.time)}</dd><dt>Judge</dt><dd>${esc(d.judge)}</dd><dt>Case</dt><dd>${esc(d.case)}</dd></dl>
+      <p class="hint" style="margin-top:18px">The courtroom clerk can see that you have arrived.</p></div></div>
+      <div class="bar"><i id="cd" style="width:100%"></i></div>
+      <div class="actions"><span></span><button class="btn go" id="fin">Done</button></div>`;
+    $('fin').onclick=()=>{go('attract',{q:'',sel:null,code:''});poll()};
+    /* wait-popup */ v.insertAdjacentHTML('beforeend',`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="waitT"><div class="dlg">
+      <div class="ok"><span class="tick sm"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>${d.already?'You were already checked in':"You're checked in"}</div>
+      <h2 id="waitT">Court staff will come out when the Court is ready for your hearing.</h2>
+      <p class="sub">Please have a seat. You don't need to do anything else.</p>
+      <div class="actions" style="align-items:center;margin-top:8px"><span style="color:var(--soft)" id="cdTxt">This screen resets in 12 seconds</span><button class="btn go" id="okWait">OK</button></div></div></div>`);
+    $('okWait').onclick=$('fin').onclick;$('okWait').focus({preventScroll:true});
+    doneT=setInterval(()=>{S.left--;const c=$('cd'),t=$('cdTxt');if(c)c.style.width=(S.left/12*100)+'%';if(t)t.textContent=`This screen resets in ${S.left} second${S.left===1?'':'s'}`;if(S.left<=0){go('attract',{q:'',sel:null,code:''});poll()}},1000);
+  }
+}
+
+async function find(){
+  if(!ready()||S.busy)return;
+  S.busy=true;render();
+  try{const r=await api(qs());online(true);S.busy=false;go('results',{results:r.results,err:''})}
+  catch(e){S.busy=false;if(!e.status)online(false);render()}
+}
+
+/* case-direct: the 4 digits typed in a case-number search are the PIN, so check in
+   straight away and skip "Is this your hearing?". Name searches still use the PIN screen. */
+function askParties(v,d){
+  v.insertAdjacentHTML('beforeend',`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="askT"><div class="dlg">
+        <div class="ok"><span class="tick sm"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>${S.pin?'Case number verified':'Hearing confirmed'}</div>
+        <h2 id="askT">Have all the parties for this hearing arrived?</h2>
+        <p class="sub">Everyone who needs to be at this hearing, such as the other parties and their attorneys. If you're not sure, tap No.</p>
+        <p class="who"><b>${esc(d.initial)}. ${esc(d.last)}</b> · ${t12(d.time)} · Courtroom ${esc(d.room)}</p>
+        <div class="ask"><button class="yn yes" data-all="1" ${S.busy?'disabled':''}>Yes<small>Everyone is here</small></button><button class="yn no" data-all="0" ${S.busy?'disabled':''}>No<small>Some are still on the way, or I'm not sure</small></button></div></div></div>`);
+  v.querySelectorAll('.yn').forEach(b=>b.onclick=()=>parties(b.dataset.all==='1'));
+  const y=v.querySelector('.yn.yes');if(y&&!S.busy)y.focus({preventScroll:true});
+}
+async function pick(d){
+  if(S.busy)return;
+  if(S.mode!=='case'||S.q.length!==4){go('confirm',{sel:d,code:'',err:'',direct:false,needPin:false});return}
+  S.busy=true;S.err='';render();
+  try{const r=await api('kiosk/checkin',{body:{id:d.id,code:S.q}});online(true);S.busy=false;
+    if(r.already&&r.all_present){go('done',{sel:d,done:r,direct:false});return}
+    S.pin=S.q;go('parties',{sel:d,direct:true,done:Object.assign(r,{already:false})})}
+  catch(e){S.busy=false;
+    if(e.status===403){go('confirm',{sel:d,code:'',err:'',direct:false,needPin:true});return}   // fall back to the PIN screen
+    S.err=e.status===429?"Too many tries. Please see the clerk's window.":"Check-in is unavailable right now. Please see the clerk.";
+    if(!e.status)online(false);render();poke()}
+}
+function press(k){
+  const max=S.mode==='name'?20:4;
+  if(k==='DEL')S.q=S.q.slice(0,-1);else if(k==='CLR')S.q='';
+  else if(S.q.length<max&&(S.mode==='name'?/^[A-Z \-]$/.test(k):/^\d$/.test(k)))S.q+=k;
+  render();liveCount();poke();
+}
+async function pin(k){
+  if(S.busy)return;
+  S.err='';
+  if(k==='DEL')S.code=S.code.slice(0,-1);else if(k==='CLR')S.code='';else if(/^\d$/.test(k)&&S.code.length<4)S.code+=k;
+  if(S.code.length===4){
+    S.busy=true;render();
+    try{const r=await api('kiosk/checkin',{body:{id:S.sel.id,code:S.code}});online(true);S.busy=false;
+      if(r.already&&r.all_present){S.code='';go('done',{done:r});return}
+      S.pin=S.code;S.code='';go('parties',{direct:false,done:Object.assign(r,{already:false})});return}
+    catch(e){
+      S.busy=false;S.code='';
+      if(e.status===403)S.err="Those digits don't match. Try again or see the clerk.";
+      else if(e.status===429)S.err="Too many tries. Please see the clerk's window.";
+      else{S.err="Check-in is unavailable right now. Please see the clerk.";if(!e.status)online(false)}
+    }
+  }
+  render();poke();
+}
+/* name-no-pin: a last-name search checks in with "Yes, check me in" and no PIN.
+   If the API still wants a PIN (CHECKIN_REQUIRE_PIN=1) it answers 403 and the PIN pad comes back. */
+async function confirmName(){
+  if(S.busy)return;
+  S.busy=true;S.err='';render();
+  try{const r=await api('kiosk/checkin',{body:{id:S.sel.id,code:''}});online(true);S.busy=false;
+    if(r.already&&r.all_present){go('done',{done:r});return}
+    S.pin='';go('parties',{direct:false,done:Object.assign(r,{already:false})})}
+  catch(e){S.busy=false;
+    if(e.status===403){S.needPin=true;S.code='';render();poke();return}
+    S.err=e.status===429?"Too many tries. Please see the clerk's window.":"Check-in is unavailable right now. Please see the clerk.";
+    if(!e.status)online(false);render();poke()}
+}
+async function parties(all){
+  if(S.busy)return;
+  S.busy=true;render();
+  try{const r=await api('kiosk/checkin',{body:{id:S.sel.id,code:S.pin,all}});online(true);S.busy=false;S.pin='';go('done',{done:Object.assign(r,{already:false})})}
+  catch(e){S.busy=false;S.pin='';if(!e.status)online(false);go('done',{done:S.done})}   // already checked in as partial
+}
+document.addEventListener('keydown',e=>{
+  const k=e.key==='Backspace'?'DEL':e.key===' '?' ':e.key.length===1?e.key.toUpperCase():'';
+  if(S.screen==='search'){if(e.key==='Enter'){find();return}if(k){e.preventDefault();press(k)}}
+  else if(S.screen==='confirm'&&S.needPin&&k)pin(k);
+  else if(S.screen==='attract'&&e.key==='Enter')go('search');
+});
+document.addEventListener('pointerdown',poke);
+function tick(){const n=new Date();$('time').textContent=n.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});$('date').textContent=n.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'})}
+tick();setInterval(tick,15000);
+render();poll();setInterval(poll,5000);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Never commit court data: dockets, imported reports, check-in database, exports.
+dockets/
+*.pdf
+*.csv
+*.json
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+schedule_*
+
+# Backups made by deploy scripts and patches
+*.bak
+*.bak-*
+*.tmp
+
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,17 @@
+[Unit]
+Description=Publish checkin.local on the LAN (mDNS alias for the check-in demo)
+After=avahi-daemon.service network-online.target
+Wants=network-online.target
+Requires=avahi-daemon.service
+
+[Service]
+Type=simple
+ExecStart=/opt/checkin/checkin-mdns.sh
+Restart=always
+RestartSec=5
+User=avahi
+Group=avahi
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
