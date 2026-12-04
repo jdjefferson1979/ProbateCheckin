@@ -24,6 +24,7 @@ Staff PC (any browser) ───┘     nginx :80           └─ /api/  ─►
 | `deploy/systemd/checkin-api.service` | `/etc/systemd/system/` | API service (runs as www-data, hardened) |
 | `deploy/systemd/checkin-api.service.d/live.conf` | `/etc/systemd/system/checkin-api.service.d/` | Production overrides (`CHECKIN_DEMO=0`) |
 | `deploy/systemd/checkin-mdns.service` | `/etc/systemd/system/` | Publishes `checkin.local` over mDNS (runs `/opt/checkin/checkin-mdns.sh`) |
+| `scripts/checkin-mdns.sh` | `/opt/checkin/checkin-mdns.sh` | Publishes `checkin.local` → the Pi's current IPv4 via `avahi-publish` (name overridable with `CHECKIN_MDNS_NAME`) |
 
 ## Kiosk flow
 
