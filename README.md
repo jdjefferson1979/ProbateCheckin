@@ -36,7 +36,16 @@ Staff PC (any browser) ───┘     nginx :80           └─ /api/  ─►
 5. **"Have all the parties for this hearing arrived?"** Yes, or No / not sure. The check-in is saved as *partial* first, so walking away never marks a case complete. A later "Yes" from anyone in the case upgrades it.
 6. **Checked in:** a pop-up says *"Court staff will come out when the Court is ready for your hearing."* The screen resets after 12 seconds, or after 45 seconds idle on any screen.
 
-The staff board polls every 3 seconds. It shows Checked in / Partial / Expected / Due soon / Not arrived, with **All here**, **Check in** and **Undo** buttons, CSV export, and Clear all.
+### Guardian ad Litem check-in
+
+The start screen also has a **Guardian ad Litem check-in** button.
+
+1. The GAL types their last name (2+ letters; the start of the name, or of either part of a hyphenated name).
+2. The kiosk lists every hearing today that has them on a `GAL:` line of the report. If two GALs match (e.g. Hart and Hartley), it asks **Which name is yours?** first.
+3. All their hearings are selected; tapping one leaves it out. **Check in N hearings** checks them in on all selected hearings at once.
+4. A case nobody had checked in yet becomes *partial* (a party later answering "all parties here" completes it). On a case already checked in, only the GAL's arrival time is added. The same "Court staff will come out…" pop-up follows.
+
+The staff board polls every 3 seconds. It shows Checked in / Partial / Expected / Due soon / Not arrived, with **All here**, **Check in** and **Undo** buttons, CSV export, and Clear all. The Checked in and Partial tabs list cases in check-in order. Each row shows the case's GAL(s) and, once they've checked in, **GAL here** with the time; the search box also matches GAL names.
 
 ## Configuration (API environment)
 

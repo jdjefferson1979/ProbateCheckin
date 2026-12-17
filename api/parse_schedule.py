@@ -10,7 +10,7 @@ Layout per page: header (location + session time + hearing date), column header
             TYPECODE    Hearing type                  Attorney...
                         Description
                         NNNNN Judge Name
-                        [GAL: Last,First,]
+                        [GAL: Last,First,]   (one line per GAL; a case can list several)
 Attorney names are cut at 20 chars by the AS/400; a trailing "+" means more not shown.
 """
 import argparse, csv, json, re, subprocess, sys
@@ -85,7 +85,8 @@ def parse(text):
         for r in recs:
             m = CASE_RE.match(r["left"][0])
             rest = [x.strip() for x in r["left"][1:]]
-            typecode = hearing = desc = judge_id = judge = gal = ""
+            typecode = hearing = desc = judge_id = judge = ""
+            gals = []                                      # a case can list more than one GAL
             if rest:
                 parts = re.split(r"\s{2,}", rest[0], maxsplit=1)
                 typecode = parts[0]
@@ -94,7 +95,9 @@ def parse(text):
             for x in rest[1:]:
                 jm = JUDGE_RE.match(x)
                 if x.startswith("GAL:"):
-                    gal = x[4:].strip().rstrip(",")
+                    g = x[4:].strip().rstrip(",")
+                    if g and g not in gals:
+                        gals.append(g)
                 elif jm and not judge:
                     judge_id, judge = jm.group(1), jm.group(2)
                 else:
@@ -129,7 +132,7 @@ def parse(text):
                 "judge_id": judge_id, "judge": judge,
                 "attorneys": attys, "more_attorneys": more,
                 "self_represented": any(a.startswith("Self-Represented") for a in attys),
-                "gal": gal, "page": pno,
+                "gal": "; ".join(gals), "gals": gals, "page": pno,
             })
             if not typecode or not judge:
                 warnings.append(f"page {pno}: {case_id} missing type/judge")
@@ -153,7 +156,7 @@ def main():
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         for r in rows:
-            w.writerow({**r, "attorneys": "; ".join(r["attorneys"])})
+            w.writerow({**r, "attorneys": "; ".join(r["attorneys"]), "gals": "; ".join(r["gals"])})
     # summary + checks
     sessions = {}
     for r in rows:

@@ -15,6 +15,8 @@ Kiosk endpoints (public touchscreen; never return full names or case numbers):
     GET  /api/kiosk/status
     GET  /api/kiosk/search?mode=name|case&q=...
     POST /api/kiosk/checkin      {"id": "...", "code": "1234"[, "all": true|false]}
+    GET  /api/kiosk/gal?q=...    Guardian ad Litem lookup by last name: their hearings today, grouped by GAL
+    POST /api/kiosk/galcheckin   {"key": "<GAL key>", "ids": ["...", ...]}  checks the GAL in on those hearings
         Without "all" (the PIN step) a new check-in is stored as partial. The kiosk then asks
         whether all parties have arrived and repeats the call with "all". true marks the case
         complete; false leaves it as it is. A "yes" from any party later upgrades a partial case.
@@ -71,6 +73,8 @@ ROOM = "330"
 WAY = {"330": "Floor 3 · follow the signs to Courtroom 330"}
 # CR and TR cases are shown as PR. Case numbers and PINs are unchanged.
 SHOW_AS = {"CR": "PR", "TR": "PR"}
+# Fictional GALs for the demo docket (row index -> GAL names, "Last,First" as on the report)
+DEMO_GALS = {0: ["Hart,Dana"], 6: ["Hart,Dana"], 11: ["Hart,Dana", "Lowe,Pat"], 15: ["Hartley,Sam"]}
 
 
 def _hash(s):
@@ -89,7 +93,8 @@ def demo_docket(court, county):
         num = str(1000 + ((i * 7919 + h * 13) % 9000))
         pre = SHOW_AS.get(r[5], r[5])
         out.append({"id": f"{pre}-26-{num}", "last": r[0], "first": r[1], "time": r[2], "room": ROOM,
-                    "type": r[4], "cs": f"{pre} 26-{num}", "l4": num, "judge": JUDGE, "demo": True})
+                    "type": r[4], "cs": f"{pre} 26-{num}", "l4": num, "judge": JUDGE, "demo": True,
+                    "gals": DEMO_GALS.get(i, []), "gal": "; ".join(DEMO_GALS.get(i, []))})
     return out
 
 
@@ -140,10 +145,12 @@ def real_docket(day):
             continue
         seq = r["case_seq"].lstrip("0") or "0"
         hid = f"{r['case_prefix']}-{r['case_id'].split()[1]}-{seq}-{r['hearing_time'].replace(':', '')}"
+        gals = r.get("gals") or ([g.strip() for g in r["gal"].split(";") if g.strip()] if r.get("gal") else [])
         m = merged.get(hid)
         if m:                                             # same case, same time: several motions
             if r["description"].strip() and r["description"].strip() not in m["desc"]:
                 m["desc"].append(r["description"].strip())
+            m["gals"] += [g for g in gals if g not in m["gals"]]
             continue
         first, last = split_name(r["name"])
         merged[hid] = {
@@ -153,12 +160,13 @@ def real_docket(day):
             "judge": f"Judge {r['judge']}" if r["judge"] else "",
             # staff board only (public() never sends these)
             "desc": [r["description"].strip()] if r["description"].strip() else [], "role": r["role"].title(),
-            "attorneys": r["attorneys"], "more_attorneys": r["more_attorneys"], "gal": r["gal"],
+            "attorneys": r["attorneys"], "more_attorneys": r["more_attorneys"], "gals": list(gals),
             "minor": r["minor"], "type_code": r["type_code"],
         }
     out = sorted(merged.values(), key=lambda d: (d["time"], d["last"]))
     for d in out:
         d["desc"] = " / ".join(d["desc"])
+        d["gal"] = "; ".join(d["gals"])
     _cache.update(key=key, rows=out)
     return out
 
@@ -184,6 +192,21 @@ def mask(d):
     numbers (PR 23-83) don't show the whole PIN."""
     prefix = d["cs"].rpartition("-")[0]
     return f"{prefix}-••{d['l4'][-2:]}"
+
+
+def gal_info(raw):
+    """'Garza-Lane,Ana' -> key 'GARZA-LANE|ANA', name 'Ana Garza-Lane'.
+    The report cuts names at 20 characters, so the key uses only last + first name."""
+    parts = [p.strip() for p in raw.split(",")]
+    last, first = parts[0], (parts[1] if len(parts) > 1 else "")
+    return {"key": f"{last.upper()}|{first.upper()}", "last": last, "first": first,
+            "name": f"{first} {last}".strip()}
+
+
+def gal_matches(last, q):
+    """Same rule as the surname search: the whole last name or any part of it starts with q."""
+    n = last.lower().replace("'", "")
+    return n.startswith(q) or any(w.startswith(q) for w in n.replace("-", " ").split())
 
 
 # ------------------------------------------------------------------- storage
@@ -212,6 +235,8 @@ def init_db():
             c.execute("ALTER TABLE checkins ADD COLUMN all_present INTEGER NOT NULL DEFAULT 1")
         if "all_at" not in cols:
             c.execute("ALTER TABLE checkins ADD COLUMN all_at INTEGER")
+        if "gal_at" not in cols:                          # when a Guardian ad Litem checked in on this case
+            c.execute("ALTER TABLE checkins ADD COLUMN gal_at INTEGER")
 
 
 def today():
@@ -239,10 +264,10 @@ def current():
 
 def checks(court, county):
     with db() as c:
-        rows = c.execute("SELECT case_id, at, source, all_present, all_at FROM checkins WHERE day=? AND court=? AND county=?",
+        rows = c.execute("SELECT case_id, at, source, all_present, all_at, gal_at FROM checkins WHERE day=? AND court=? AND county=?",
                          (today(), court, county)).fetchall()
     return {r["case_id"]: {"at": r["at"], "source": r["source"], "all_present": bool(r["all_present"]),
-                           "all_at": r["all_at"]} for r in rows}
+                           "all_at": r["all_at"], "gal_at": r["gal_at"]} for r in rows}
 
 
 def add_checkin(court, county, case_id, at, source, all_present):
@@ -250,6 +275,18 @@ def add_checkin(court, county, case_id, at, source, all_present):
         c.execute("INSERT OR IGNORE INTO checkins(day, court, county, case_id, at, source, all_present, all_at) "
                   "VALUES(?,?,?,?,?,?,?,?)",
                   (today(), court, county, case_id, at, source, 1 if all_present else 0, at if all_present else None))
+
+
+def gal_checkin(court, county, case_id, at):
+    """A GAL arrived. A case nobody has checked in yet is stored as partial (by "gal");
+    on a case already checked in, only the GAL time is added. Returns True if anything changed."""
+    with db() as c:
+        n = c.execute("INSERT OR IGNORE INTO checkins(day, court, county, case_id, at, source, all_present, all_at, gal_at) "
+                      "VALUES(?,?,?,?,?,?,?,?,?)", (today(), court, county, case_id, at, "gal", 0, None, at)).rowcount
+        if not n:
+            n = c.execute("UPDATE checkins SET gal_at=? WHERE day=? AND court=? AND county=? AND case_id=? AND gal_at IS NULL",
+                          (at, today(), court, county, case_id)).rowcount
+    return bool(n)
 
 
 def set_all_present(court, county, case_id, all_present):
@@ -378,6 +415,63 @@ def kiosk_checkin():
                     "type": d["type"], "judge": d["judge"], "case": mask(d)})
 
 
+@app.get("/api/kiosk/gal")
+def kiosk_gal():
+    """Guardian ad Litem lookup. Returns today's hearings for every GAL whose last name matches,
+    grouped by GAL (two GALs can share a last name). Same public shape as the party search."""
+    q = (request.args.get("q") or "").strip().lower().replace("'", "")
+    if len(q) < 2 or len(q) > 30 or not all(ch.isalpha() or ch in " -" for ch in q):
+        return err("Enter at least 2 letters.", 400)
+    court, county = current()
+    ck = checks(court, county)
+    groups = {}
+    for d in load_docket(court, county):
+        for raw in d.get("gals", []):
+            g = gal_info(raw)
+            if not g["last"] or not gal_matches(g["last"], q):
+                continue
+            grp = groups.setdefault(g["key"], {"key": g["key"], "name": g["name"], "hearings": []})
+            if any(h["id"] == d["id"] for h in grp["hearings"]):
+                continue
+            h = public(d, ck)
+            h["gal_in"] = bool(ck.get(d["id"], {}).get("gal_at"))
+            grp["hearings"].append(h)
+    out = sorted(groups.values(), key=lambda g: g["name"])
+    for g in out:
+        g["hearings"].sort(key=lambda h: (h["time"], h["last"]))
+    return jsonify({"groups": out})
+
+
+@app.post("/api/kiosk/galcheckin")
+def kiosk_galcheckin():
+    """Check a GAL in on some or all of their hearings. Every id must list that GAL."""
+    b = body()
+    if b is None:
+        return err("JSON required.", 415)
+    key, ids = str(b.get("key", "")), b.get("ids")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 50 or not all(isinstance(i, str) for i in ids):
+        return err("ids must be a list of hearing ids.", 400)
+    court, county = current()
+    hs = []
+    for i in dict.fromkeys(ids):
+        d = find(court, county, i)
+        if not d or key not in {gal_info(g)["key"] for g in d.get("gals", [])}:
+            return err("That hearing isn't listed for this Guardian ad Litem.", 404)
+        hs.append(d)
+    now = int(time.time() * 1000)
+    changed = False
+    with _lock:
+        before = checks(court, county)
+        for d in hs:
+            changed |= gal_checkin(court, county, d["id"], now)
+    if changed:
+        bump_rev()
+    return jsonify({"ok": True, "at": now, "count": len(hs),
+                    "hearings": [{"id": d["id"], "time": d["time"], "initial": d["first"][0], "last": d["last"],
+                                  "type": d["type"], "case": mask(d),
+                                  "already": bool(before.get(d["id"], {}).get("gal_at"))} for d in hs]})
+
+
 # ---- staff
 @app.get("/api/staff/docket")
 def staff_docket():
@@ -464,13 +558,15 @@ def staff_export():
     ck = checks(court, county)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["court", "hearing_time", "last", "first", "case", "courtroom", "hearing", "checked_in_at", "checked_in_by", "all_parties", "all_parties_at"])
+    w.writerow(["court", "hearing_time", "last", "first", "case", "courtroom", "hearing", "checked_in_at", "checked_in_by", "all_parties", "all_parties_at", "gal", "gal_checked_in_at"])
     for d in load_docket(court, county):
         c = ck.get(d["id"])
         at = datetime.datetime.fromtimestamp(c["at"] / 1000).strftime("%Y-%m-%d %H:%M:%S") if c else ""
         all_at = datetime.datetime.fromtimestamp(c["all_at"] / 1000).strftime("%Y-%m-%d %H:%M:%S") if c and c["all_at"] else ""
+        gal_at = datetime.datetime.fromtimestamp(c["gal_at"] / 1000).strftime("%Y-%m-%d %H:%M:%S") if c and c["gal_at"] else ""
         w.writerow([court_name(court, county), d["time"], d["last"], d["first"], d["cs"], d["room"], d["type"], at,
-                    c["source"] if c else "", ("yes" if c["all_present"] else "no") if c else "", all_at])
+                    c["source"] if c else "", ("yes" if c["all_present"] else "no") if c else "", all_at,
+                    "; ".join(gal_info(g)["name"] for g in d.get("gals", [])), gal_at])
     fname = f"checkins-{county.replace(' ', '_')}-{today()}.csv"
     return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 

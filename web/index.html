@@ -103,6 +103,10 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0;font-weight:800;tex
 .yn.yes{background:var(--ok);color:#fff}.yn.no{background:var(--key);color:var(--ink);border:3px solid var(--line)}
 .yn:active{transform:translateY(2px)}.yn:disabled{opacity:.5}
 .badge.part{background:#c9961a}
+/* guardian ad litem */
+.galbtn{align-self:center;width:min(460px,100%)}
+.gcard.sel{border-color:var(--ok)}.gcard.off{opacity:.55}.gcard:disabled{opacity:.7;cursor:default}
+.badge.off{background:var(--key);color:var(--soft)}
 /* done */
 .done{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:stretch}
 .room{background:var(--on);color:#15241f;border-radius:24px;padding:28px;display:flex;flex-direction:column;justify-content:center}
@@ -136,7 +140,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const t12=t=>{let[h,m]=t.split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+' '+ap};
 const fmt=ms=>new Date(ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
-let S={screen:'attract',mode:'name',q:'',results:[],count:null,sel:null,code:'',err:'',done:null,left:0,busy:false};
+let S={screen:'attract',mode:'name',gq:'',gGroups:[],gSel:null,gPick:[],gDone:null,q:'',results:[],count:null,sel:null,code:'',err:'',done:null,left:0,busy:false};
 let status={total:0,checked:0},courtKey='',idleT=null,doneT=null,countT=null,countSeq=0;
 
 async function api(path,opts){
@@ -182,8 +186,57 @@ function render(){
     v.innerHTML=`<button class="attract" id="start" aria-label="Touch to check in">
       <div><h1>Check in for your court date</h1><p class="lead" style="margin:14px auto 0">Touch the screen to find your hearing by last name or case number.</p></div>
       <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 1 1 4 0v6"/><path d="M13 9.5a2 2 0 1 1 4 0V13"/><path d="M17 11.5a2 2 0 1 1 4 0V16a6 6 0 0 1-6 6h-2.5a6 6 0 0 1-4.8-2.4L4 15.5a2 2 0 0 1 3-2.6L9 15V11"/></svg></div>
-      <div class="stats"><span><b>${status.total}</b> hearings today</span><span><b>${status.checked}</b> checked in</span><span>Need help? See the clerk's window</span></div></button>`;
+      <div class="stats"><span><b>${status.total}</b> hearings today</span><span><b>${status.checked}</b> checked in</span><span>Need help? See the clerk's window</span></div></button>
+      <button class="btn ghost galbtn" id="galStart">Guardian ad Litem check-in</button>`;
     $('start').onclick=()=>go('search',{q:'',err:''});
+    $('galStart').onclick=()=>go('galsearch',{gq:'',err:'',mode:'name',gGroups:[],gSel:null,gPick:[]});   /* gal-checkin */
+    return;
+  }
+  if(S.screen==='galsearch'){
+    const ok=S.gq.trim().length>=2;
+    v.innerHTML=`<div><h2>Guardian ad Litem check-in</h2><p class="lead" style="margin-top:8px">Type your last name to find the hearings you are listed on today.</p></div>
+      <div class="panel"><div class="field" aria-live="polite">${S.gq?esc(S.gq):'<span class="ph">e.g. SMITH</span>'}<span class="caret"></span></div>
+      <p class="hint">At least 2 letters.</p>${keyboard()}</div>
+      <div class="actions"><button class="btn ghost" id="back">Start over</button><button class="btn go" id="gfind" ${ok&&!S.busy?'':'disabled'}>${S.busy?'Searching…':'Find my hearings'}</button></div>`;
+    v.querySelectorAll('.k').forEach(b=>b.onclick=()=>galPress(b.dataset.k));
+    $('back').onclick=()=>go('attract',{gq:''});$('gfind').onclick=galFind;
+    return;
+  }
+  if(S.screen==='galresults'){
+    const gs=S.gGroups,g=gs.length===1?gs[0]:gs.find(x=>x.key===S.gSel),acts=`<div class="actions"><button class="btn ghost" id="back">Search again</button><button class="btn ghost" id="home">Start over</button></div>`;
+    if(!gs.length){
+      v.innerHTML=`<div><h2>No hearings found today</h2><p class="lead" style="margin-top:8px">No Guardian ad Litem named “${esc(S.gq.trim())}” is on today's docket.</p></div>
+        <div class="empty"><b style="font-size:20px">Check the spelling, or see the clerk's window for help.</b></div>${acts}`;
+    }else if(!g){
+      v.innerHTML=`<div><h2>Which name is yours?</h2><p class="lead" style="margin-top:8px">More than one Guardian ad Litem matches “${esc(S.gq.trim())}”.</p></div>
+        <div class="list">${gs.map((x,i)=>`<button class="card" data-g="${i}"><div class="n" style="grid-column:1/-1">${esc(x.name)}</div><div class="m" style="grid-column:1/-1">${x.hearings.length} hearing${x.hearings.length===1?'':'s'} today</div></button>`).join('')}</div>${acts}`;
+      v.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const x=gs[+b.dataset.g];go('galresults',{gSel:x.key,err:'',gPick:x.hearings.filter(h=>!h.gal_in).map(h=>h.id)})});
+    }else{
+      const open=g.hearings.filter(h=>!h.gal_in),pk=S.gPick||[];
+      v.innerHTML=`<div><h2>Your hearings today</h2><p class="lead" style="margin-top:8px">${esc(g.name)} · Guardian ad Litem.${open.length>1?' All of your hearings are selected. Tap a hearing to leave it out.':''}</p>${S.err?`<p class="err" style="text-align:left">${esc(S.err)}</p>`:''}</div>
+        <div class="list">${g.hearings.map((h,i)=>`<button class="card gcard${h.gal_in?'':pk.includes(h.id)?' sel':' off'}" data-i="${i}" ${h.gal_in||S.busy?'disabled':''}><div class="t">${t12(h.time).replace(/ (AM|PM)/,'')}<small>${t12(h.time).slice(-2)}</small></div><div class="n">${esc(h.initial)}. ${esc(h.last)}</div><div class="m">${esc(h.type)}</div><div class="m">${esc(h.case)} ${h.gal_in?'<span class="badge">Already checked in</span>':pk.includes(h.id)?'<span class="badge">✓ Selected</span>':'<span class="badge off">Not selected</span>'}</div></button>`).join('')}</div>
+        <div class="actions"><button class="btn ghost" id="back">Search again</button><button class="btn go" id="gcheck" ${pk.length&&!S.busy?'':'disabled'}>${S.busy?'Checking in…':open.length?`Check in ${pk.length} hearing${pk.length===1?'':'s'}`:'Already checked in'}</button></div>`;
+      v.querySelectorAll('.gcard').forEach(b=>b.onclick=()=>{const id=g.hearings[+b.dataset.i].id;S.gPick=pk.includes(id)?pk.filter(x=>x!==id):pk.concat(id);S.err='';render();poke()});
+      $('gcheck').onclick=galCheckIn;
+    }
+    $('back').onclick=()=>go('galsearch',{err:''});const hm=$('home');if(hm)hm.onclick=()=>go('attract',{gq:'',err:''});
+    return;
+  }
+  if(S.screen==='galdone'){
+    const r=S.gDone;S.left=12;
+    v.innerHTML=`<div class="row" style="gap:18px;display:flex;align-items:center"><div class="tick"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div><div><h2>You're checked in!</h2><p class="lead" style="margin-top:4px">${esc(r.name)} · Guardian ad Litem · checked in at ${esc(fmt(r.at))} for ${r.count} hearing${r.count===1?'':'s'}.</p></div></div>
+      <div class="panel"><dl class="facts" style="margin:0">${r.hearings.map(h=>`<dt>${t12(h.time)}</dt><dd>${esc(h.initial)}. ${esc(h.last)} · ${esc(h.case)}</dd>`).join('')}</dl>
+      <p class="hint" style="margin-top:18px">The courtroom clerk can see that you have arrived.</p></div>
+      <div class="bar"><i id="cd" style="width:100%"></i></div>
+      <div class="actions"><span></span><button class="btn go" id="fin">Done</button></div>`;
+    $('fin').onclick=()=>{go('attract',{gq:'',gDone:null});poll()};
+    v.insertAdjacentHTML('beforeend',`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="waitT"><div class="dlg">
+      <div class="ok"><span class="tick sm"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>You're checked in</div>
+      <h2 id="waitT">Court staff will come out when the Court is ready for your hearing${r.count===1?'':'s'}.</h2>
+      <p class="sub">Please have a seat. You don't need to do anything else.</p>
+      <div class="actions" style="align-items:center;margin-top:8px"><span style="color:var(--soft)" id="cdTxt">This screen resets in 12 seconds</span><button class="btn go" id="okWait">OK</button></div></div></div>`);
+    $('okWait').onclick=$('fin').onclick;$('okWait').focus({preventScroll:true});
+    doneT=setInterval(()=>{S.left--;const c=$('cd'),t=$('cdTxt');if(c)c.style.width=(S.left/12*100)+'%';if(t)t.textContent=`This screen resets in ${S.left} second${S.left===1?'':'s'}`;if(S.left<=0){go('attract',{gq:'',gDone:null});poll()}},1000);
     return;
   }
   if(S.screen==='search'){
@@ -313,6 +366,27 @@ async function confirmName(){
     S.err=e.status===429?"Too many tries. Please see the clerk's window.":"Check-in is unavailable right now. Please see the clerk.";
     if(!e.status)online(false);render();poke()}
 }
+/* gal-checkin: Guardian ad Litem finds every hearing they are listed on today (by last name)
+   and checks in on all of them, or the ones they leave selected, in one step. */
+function galPress(k){
+  if(k==='DEL')S.gq=S.gq.slice(0,-1);else if(k==='CLR')S.gq='';
+  else if(S.gq.length<20&&/^[A-Z \-]$/.test(k))S.gq+=k;
+  render();poke();
+}
+async function galFind(){
+  if(S.gq.trim().length<2||S.busy)return;
+  S.busy=true;render();
+  try{const r=await api('kiosk/gal?q='+encodeURIComponent(S.gq.trim()));online(true);S.busy=false;const gs=r.groups;
+    go('galresults',{gGroups:gs,gSel:null,err:'',gPick:gs.length===1?gs[0].hearings.filter(h=>!h.gal_in).map(h=>h.id):[]})}
+  catch(e){S.busy=false;if(!e.status)online(false);render()}
+}
+async function galCheckIn(){
+  const gs=S.gGroups,g=gs.length===1?gs[0]:gs.find(x=>x.key===S.gSel);
+  if(S.busy||!g||!S.gPick.length)return;
+  S.busy=true;S.err='';render();
+  try{const r=await api('kiosk/galcheckin',{body:{key:g.key,ids:S.gPick}});online(true);S.busy=false;go('galdone',{gDone:Object.assign(r,{name:g.name})})}
+  catch(e){S.busy=false;S.err="Check-in is unavailable right now. Please see the clerk.";if(!e.status)online(false);render();poke()}
+}
 async function parties(all){
   if(S.busy)return;
   S.busy=true;render();
@@ -323,6 +397,7 @@ document.addEventListener('keydown',e=>{
   const k=e.key==='Backspace'?'DEL':e.key===' '?' ':e.key.length===1?e.key.toUpperCase():'';
   if(S.screen==='search'){if(e.key==='Enter'){find();return}if(k){e.preventDefault();press(k)}}
   else if(S.screen==='confirm'&&S.needPin&&k)pin(k);
+  else if(S.screen==='galsearch'){if(e.key==='Enter'){galFind();return}if(k){e.preventDefault();galPress(k)}}
   else if(S.screen==='attract'&&e.key==='Enter')go('search');
 });
 document.addEventListener('pointerdown',poke);
