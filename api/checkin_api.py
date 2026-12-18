@@ -17,7 +17,7 @@ attorneys or the PIN):
     GET  /api/kiosk/search?mode=name|case&q=...
     POST /api/kiosk/checkin      {"id": "...", "code": "1234"[, "all": true|false]}
     GET  /api/kiosk/docket       today's hearings with check-in status (same public shape as the search)
-    GET  /api/kiosk/gal?q=...    Guardian ad Litem lookup by last name: their hearings today, grouped by GAL
+    GET  /api/kiosk/gal?q=...    Guardian ad Litem lookup by first or last name: their hearings today, grouped by GAL
     POST /api/kiosk/galcheckin   {"key": "<GAL key>", "ids": ["...", ...]}  checks the GAL in on those hearings
         Without "all" (the PIN step) a new check-in is stored as partial. The kiosk then asks
         whether all parties have arrived and repeats the call with "all". true marks the case
@@ -223,9 +223,16 @@ def gal_info(raw):
 
 
 def gal_matches(last, q):
-    """Same rule as the surname search: the whole last name or any part of it starts with q."""
+    """Same rule as the surname search: the whole name or any part of it starts with q."""
     n = last.lower().replace("'", "")
     return n.startswith(q) or any(w.startswith(q) for w in n.replace("-", " ").split())
+
+
+def gal_name_matches(g, q):
+    """GALs can type their first name, last name or both: every word typed must be the start
+    of the GAL's first name, last name, or a part of either ("ana", "lane", "ana garza")."""
+    parts = [p for p in (g["first"], g["last"]) if p]
+    return all(any(gal_matches(p, w) for p in parts) for w in q.split())
 
 
 # ------------------------------------------------------------------- storage
@@ -446,7 +453,7 @@ def kiosk_checkin():
 
 @app.get("/api/kiosk/gal")
 def kiosk_gal():
-    """Guardian ad Litem lookup. Returns today's hearings for every GAL whose last name matches,
+    """Guardian ad Litem lookup. Returns today's hearings for every GAL whose first or last name matches,
     grouped by GAL (two GALs can share a last name). Same public shape as the party search."""
     q = (request.args.get("q") or "").strip().lower().replace("'", "")
     if len(q) < 2 or len(q) > 30 or not all(ch.isalpha() or ch in " -" for ch in q):
@@ -457,7 +464,7 @@ def kiosk_gal():
     for d in load_docket(court, county):
         for raw in d.get("gals", []):
             g = gal_info(raw)
-            if not g["last"] or not gal_matches(g["last"], q):
+            if not g["last"] or not gal_name_matches(g, q):
                 continue
             grp = groups.setdefault(g["key"], {"key": g["key"], "name": g["name"], "hearings": []})
             if any(h["id"] == d["id"] for h in grp["hearings"]):

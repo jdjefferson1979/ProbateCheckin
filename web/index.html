@@ -213,8 +213,8 @@ function render(){
   }
   if(S.screen==='galsearch'){
     const ok=S.gq.trim().length>=2;
-    v.innerHTML=`<div><h2>Guardian ad Litem check-in</h2><p class="lead" style="margin-top:8px">Type your last name to find the hearings you are listed on today.</p></div>
-      <div class="panel"><div class="field" aria-live="polite">${S.gq?esc(S.gq):'<span class="ph">e.g. SMITH</span>'}<span class="caret"></span></div>
+    v.innerHTML=`<div><h2>Guardian ad Litem check-in</h2><p class="lead" style="margin-top:8px">Type your first or last name to find the hearings you are listed on today.</p></div>
+      <div class="panel"><div class="field" aria-live="polite">${S.gq?esc(S.gq):'<span class="ph">e.g. ANN or SMITH</span>'}<span class="caret"></span></div>
       <p class="hint">At least 2 letters.</p>${keyboard()}</div>
       <div class="actions"><button class="btn ghost" id="back">Start over</button><button class="btn go" id="gfind" ${ok&&!S.busy?'':'disabled'}>${S.busy?'Searching…':'Find my hearings'}</button></div>`;
     v.querySelectorAll('.k').forEach(b=>b.onclick=()=>galPress(b.dataset.k));
@@ -391,7 +391,7 @@ async function loadBoard(){
   try{const r=await api('kiosk/docket');online(true);if(S.screen!=='board')return;S.board=r.hearings;S.boardErr='';render()}
   catch(e){if(!e.status)online(false);if(S.screen==='board'&&!S.board){S.boardErr="Today's hearings can't be shown right now. Please see the clerk.";render()}}
 }
-/* gal-checkin: Guardian ad Litem finds every hearing they are listed on today (by last name),
+/* gal-checkin: Guardian ad Litem finds every hearing they are listed on today (by first or last name),
    taps the ones they want (or Select all), and checks in on those in one step. */
 function galPress(k){
   if(k==='DEL')S.gq=S.gq.slice(0,-1);else if(k==='CLR')S.gq='';

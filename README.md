@@ -44,7 +44,7 @@ The start screen's **Today's hearings** button lists every hearing on today's do
 
 The start screen also has a **Guardian ad Litem check-in** button.
 
-1. The GAL types their last name (2+ letters; the start of the name, or of either part of a hyphenated name).
+1. The GAL types their first name, last name or both (2+ letters; the start of a name, or of either part of a hyphenated name).
 2. The kiosk lists every hearing today that has them on a `GAL:` line of the report. If two GALs match (e.g. Hart and Hartley), it asks **Which name is yours?** first.
 3. They tap each hearing they want to check in (or **Select all** when they have several). **Check in N hearings** checks them in on the selected hearings at once.
 4. A case nobody had checked in yet becomes *partial* (a party later answering "all parties here" completes it). On a case already checked in, only the GAL's arrival time is added. The same "Court staff will come out…" pop-up follows.
