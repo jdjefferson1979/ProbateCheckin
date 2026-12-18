@@ -103,6 +103,15 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0;font-weight:800;tex
 .yn.yes{background:var(--ok);color:#fff}.yn.no{background:var(--key);color:var(--ink);border:3px solid var(--line)}
 .yn:active{transform:translateY(2px)}.yn:disabled{opacity:.5}
 .badge.part{background:#c9961a}
+/* today's hearings */
+.more{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}.more .btn{flex:1 1 260px;max-width:380px}
+.dk{background:var(--panel);color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 18px 34px -24px #000a}
+.dkr{display:grid;grid-template-columns:7em minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+.dkr:last-child{border-bottom:0}.dkr.in{background:#1d3a2b}.dkr.pt{background:#2f2a16}
+.dkt{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dkr .n{font-size:20px;font-weight:800;line-height:1.2}.dkr .m{color:var(--soft);font-size:15px}.dkr .badge{margin:0}
+.actions.stick{position:sticky;bottom:0;padding:14px 0 4px;background:linear-gradient(#10221d00,var(--bg) 35%)}
+@media(max-width:600px){.dkr{grid-template-columns:minmax(0,1fr) auto}.dkt{grid-column:1/-1;font-size:17px}}
 /* guardian ad litem */
 .galbtn{align-self:center;width:min(460px,100%)}
 .gcard.sel{border-color:var(--ok)}.gcard.off{border-color:var(--line)}.gcard:disabled{opacity:.7;cursor:default}
@@ -159,6 +168,7 @@ async function poll(){
     courtKey=k;status=s;$('courtName').textContent=s.name;
     if(changed)go('attract',{q:'',sel:null,code:'',results:[]});
     else if(S.screen==='attract')render();
+    else if(S.screen==='board')loadBoard();
   }catch(e){online(false)}
 }
 
@@ -187,9 +197,18 @@ function render(){
       <div><h1>Check in for your court date</h1><p class="lead" style="margin:14px auto 0">Touch the screen to find your hearing by last name or case number.</p></div>
       <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5a2 2 0 1 1 4 0v6"/><path d="M13 9.5a2 2 0 1 1 4 0V13"/><path d="M17 11.5a2 2 0 1 1 4 0V16a6 6 0 0 1-6 6h-2.5a6 6 0 0 1-4.8-2.4L4 15.5a2 2 0 0 1 3-2.6L9 15V11"/></svg></div>
       <div class="stats"><span><b>${status.total}</b> hearings today</span><span><b>${status.checked}</b> checked in</span><span>Need help? See the clerk's window</span></div></button>
-      <button class="btn ghost galbtn" id="galStart">Guardian ad Litem check-in</button>`;
+      <div class="more"><button class="btn ghost" id="boardStart">Today's hearings</button><button class="btn ghost" id="galStart">Guardian ad Litem check-in</button></div>`;
     $('start').onclick=()=>go('search',{q:'',err:''});
     $('galStart').onclick=()=>go('galsearch',{gq:'',err:'',mode:'name',gGroups:[],gSel:null,gPick:[]});   /* gal-checkin */
+    $('boardStart').onclick=()=>{go('board',{board:null,boardErr:''});loadBoard()};   /* todays-hearings */
+    return;
+  }
+  if(S.screen==='board'){
+    const hs=S.board,n=hs?hs.length:0,ci=n?hs.filter(h=>h.checked_in&&!h.partial).length:0,pt=n?hs.filter(h=>h.partial).length:0;
+    v.innerHTML=`<div><h2>Today's hearings</h2><p class="lead" style="margin-top:8px">${S.boardErr?esc(S.boardErr):!hs?'Loading…':n?`${n} hearing${n===1?'':'s'} today · ${ci} checked in · ${pt} partly checked in. Names are shortened for privacy.`:'No hearings are scheduled today.'}</p></div>
+      ${n?`<div class="dk">${hs.map(h=>`<div class="dkr${h.checked_in?(h.partial?' pt':' in'):''}"><b class="dkt">${t12(h.time)}</b><div><div class="n">${esc(h.initial)}. ${esc(h.last)}</div><div class="m">${esc(h.type)} · ${esc(h.case)}</div></div>${h.checked_in?(h.partial?'<span class="badge part">Partial check-in</span>':'<span class="badge">Checked in</span>'):'<span class="badge off">Not checked in</span>'}</div>`).join('')}</div>`:''}
+      <div class="actions stick"><button class="btn ghost" id="home">Back</button><button class="btn go" id="bcheck">Check in</button></div>`;
+    $('home').onclick=()=>go('attract',{board:null});$('bcheck').onclick=()=>go('search',{q:'',err:'',board:null});
     return;
   }
   if(S.screen==='galsearch'){
@@ -366,6 +385,11 @@ async function confirmName(){
     if(e.status===403){S.needPin=true;S.code='';render();poke();return}
     S.err=e.status===429?"Too many tries. Please see the clerk's window.":"Check-in is unavailable right now. Please see the clerk.";
     if(!e.status)online(false);render();poke()}
+}
+/* todays-hearings: list of today's hearings with their check-in status; refreshed by poll() while open. */
+async function loadBoard(){
+  try{const r=await api('kiosk/docket');online(true);if(S.screen!=='board')return;S.board=r.hearings;S.boardErr='';render()}
+  catch(e){if(!e.status)online(false);if(S.screen==='board'&&!S.board){S.boardErr="Today's hearings can't be shown right now. Please see the clerk.";render()}}
 }
 /* gal-checkin: Guardian ad Litem finds every hearing they are listed on today (by last name),
    taps the ones they want (or Select all), and checks in on those in one step. */

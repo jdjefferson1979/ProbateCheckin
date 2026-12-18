@@ -36,6 +36,10 @@ Staff PC (any browser) ───┘     nginx :80           └─ /api/  ─►
 5. **"Have all the parties for this hearing arrived?"** Yes, or No / not sure. The check-in is saved as *partial* first, so walking away never marks a case complete. A later "Yes" from anyone in the case upgrades it.
 6. **Checked in:** a pop-up says *"Court staff will come out when the Court is ready for your hearing."* The screen resets after 12 seconds, or after 45 seconds idle on any screen.
 
+### Today's hearings
+
+The start screen's **Today's hearings** button lists every hearing on today's docket in time order, each marked **Checked in**, **Partial check-in** or **Not checked in**, with a count at the top. It shows only what the search results show (first initial + surname, masked case number) and refreshes every few seconds while open. **Check in** goes to the search screen; the 45-second idle reset applies.
+
 ### Guardian ad Litem check-in
 
 The start screen also has a **Guardian ad Litem check-in** button.

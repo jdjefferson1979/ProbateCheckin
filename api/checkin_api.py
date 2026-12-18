@@ -15,6 +15,7 @@ Kiosk endpoints (public touchscreen; never return full names or case numbers):
     GET  /api/kiosk/status
     GET  /api/kiosk/search?mode=name|case&q=...
     POST /api/kiosk/checkin      {"id": "...", "code": "1234"[, "all": true|false]}
+    GET  /api/kiosk/docket       today's hearings with check-in status (same public shape as the search)
     GET  /api/kiosk/gal?q=...    Guardian ad Litem lookup by last name: their hearings today, grouped by GAL
     POST /api/kiosk/galcheckin   {"key": "<GAL key>", "ids": ["...", ...]}  checks the GAL in on those hearings
         Without "all" (the PIN step) a new check-in is stored as partial. The kiosk then asks
@@ -346,6 +347,16 @@ def kiosk_status():
     dk = load_docket(court, county)
     return jsonify({"court": court, "county": county, "name": court_name(court, county), "total": len(dk),
                     "checked": sum(1 for d in dk if d["id"] in ck), "rev": int(get_setting("rev", "0")), "demo": using_demo(dk)})
+
+
+@app.get("/api/kiosk/docket")
+def kiosk_docket():
+    """Today's hearings for the kiosk's "Today's hearings" screen, in hearing-time order.
+    Public shape only (first initial + surname, masked case number), like the search results."""
+    court, county = current()
+    ck = checks(court, county)
+    hs = sorted(load_docket(court, county), key=lambda d: (d["time"], d["last"]))
+    return jsonify({"hearings": [public(d, ck) for d in hs]})
 
 
 @app.get("/api/kiosk/search")
