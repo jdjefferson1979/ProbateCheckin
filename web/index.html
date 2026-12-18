@@ -105,7 +105,7 @@ h2{font-size:clamp(26px,3.4vw,36px);line-height:1.1;margin:0;font-weight:800;tex
 .badge.part{background:#c9961a}
 /* guardian ad litem */
 .galbtn{align-self:center;width:min(460px,100%)}
-.gcard.sel{border-color:var(--ok)}.gcard.off{opacity:.55}.gcard:disabled{opacity:.7;cursor:default}
+.gcard.sel{border-color:var(--ok)}.gcard.off{border-color:var(--line)}.gcard:disabled{opacity:.7;cursor:default}
 .badge.off{background:var(--key);color:var(--soft)}
 /* done */
 .done{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:stretch}
@@ -210,14 +210,15 @@ function render(){
     }else if(!g){
       v.innerHTML=`<div><h2>Which name is yours?</h2><p class="lead" style="margin-top:8px">More than one Guardian ad Litem matches “${esc(S.gq.trim())}”.</p></div>
         <div class="list">${gs.map((x,i)=>`<button class="card" data-g="${i}"><div class="n" style="grid-column:1/-1">${esc(x.name)}</div><div class="m" style="grid-column:1/-1">${x.hearings.length} hearing${x.hearings.length===1?'':'s'} today</div></button>`).join('')}</div>${acts}`;
-      v.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const x=gs[+b.dataset.g];go('galresults',{gSel:x.key,err:'',gPick:x.hearings.filter(h=>!h.gal_in).map(h=>h.id)})});
+      v.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const x=gs[+b.dataset.g];go('galresults',{gSel:x.key,err:'',gPick:[]})});
     }else{
       const open=g.hearings.filter(h=>!h.gal_in),pk=S.gPick||[];
-      v.innerHTML=`<div><h2>Your hearings today</h2><p class="lead" style="margin-top:8px">${esc(g.name)} · Guardian ad Litem.${open.length>1?' All of your hearings are selected. Tap a hearing to leave it out.':''}</p>${S.err?`<p class="err" style="text-align:left">${esc(S.err)}</p>`:''}</div>
-        <div class="list">${g.hearings.map((h,i)=>`<button class="card gcard${h.gal_in?'':pk.includes(h.id)?' sel':' off'}" data-i="${i}" ${h.gal_in||S.busy?'disabled':''}><div class="t">${t12(h.time).replace(/ (AM|PM)/,'')}<small>${t12(h.time).slice(-2)}</small></div><div class="n">${esc(h.initial)}. ${esc(h.last)}</div><div class="m">${esc(h.type)}</div><div class="m">${esc(h.case)} ${h.gal_in?'<span class="badge">Already checked in</span>':pk.includes(h.id)?'<span class="badge">✓ Selected</span>':'<span class="badge off">Not selected</span>'}</div></button>`).join('')}</div>
-        <div class="actions"><button class="btn ghost" id="back">Search again</button><button class="btn go" id="gcheck" ${pk.length&&!S.busy?'':'disabled'}>${S.busy?'Checking in…':open.length?`Check in ${pk.length} hearing${pk.length===1?'':'s'}`:'Already checked in'}</button></div>`;
+      v.innerHTML=`<div><h2>Your hearings today</h2><p class="lead" style="margin-top:8px">${esc(g.name)} · Guardian ad Litem.${open.length?' Tap each hearing you want to check in.':''}</p>${S.err?`<p class="err" style="text-align:left">${esc(S.err)}</p>`:''}</div>
+        <div class="list">${g.hearings.map((h,i)=>`<button class="card gcard${h.gal_in?'':pk.includes(h.id)?' sel':' off'}" data-i="${i}" ${h.gal_in||S.busy?'disabled':''}><div class="t">${t12(h.time).replace(/ (AM|PM)/,'')}<small>${t12(h.time).slice(-2)}</small></div><div class="n">${esc(h.initial)}. ${esc(h.last)}</div><div class="m">${esc(h.type)}</div><div class="m">${esc(h.case)} ${h.gal_in?'<span class="badge">Already checked in</span>':pk.includes(h.id)?'<span class="badge">✓ Selected</span>':'<span class="badge off">Tap to select</span>'}</div></button>`).join('')}</div>
+        <div class="actions"><button class="btn ghost" id="back">Search again</button>${open.length>1?`<button class="btn ghost" id="gall">${pk.length===open.length?'Clear all':'Select all'}</button>`:''}<button class="btn go" id="gcheck" ${pk.length&&!S.busy?'':'disabled'}>${S.busy?'Checking in…':!open.length?'Already checked in':pk.length?`Check in ${pk.length} hearing${pk.length===1?'':'s'}`:'Select a hearing'}</button></div>`;
       v.querySelectorAll('.gcard').forEach(b=>b.onclick=()=>{const id=g.hearings[+b.dataset.i].id;S.gPick=pk.includes(id)?pk.filter(x=>x!==id):pk.concat(id);S.err='';render();poke()});
       $('gcheck').onclick=galCheckIn;
+      const ga=$('gall');if(ga)ga.onclick=()=>{S.gPick=pk.length===open.length?[]:open.map(h=>h.id);S.err='';render();poke()};
     }
     $('back').onclick=()=>go('galsearch',{err:''});const hm=$('home');if(hm)hm.onclick=()=>go('attract',{gq:'',err:''});
     return;
@@ -366,8 +367,8 @@ async function confirmName(){
     S.err=e.status===429?"Too many tries. Please see the clerk's window.":"Check-in is unavailable right now. Please see the clerk.";
     if(!e.status)online(false);render();poke()}
 }
-/* gal-checkin: Guardian ad Litem finds every hearing they are listed on today (by last name)
-   and checks in on all of them, or the ones they leave selected, in one step. */
+/* gal-checkin: Guardian ad Litem finds every hearing they are listed on today (by last name),
+   taps the ones they want (or Select all), and checks in on those in one step. */
 function galPress(k){
   if(k==='DEL')S.gq=S.gq.slice(0,-1);else if(k==='CLR')S.gq='';
   else if(S.gq.length<20&&/^[A-Z \-]$/.test(k))S.gq+=k;
@@ -377,7 +378,7 @@ async function galFind(){
   if(S.gq.trim().length<2||S.busy)return;
   S.busy=true;render();
   try{const r=await api('kiosk/gal?q='+encodeURIComponent(S.gq.trim()));online(true);S.busy=false;const gs=r.groups;
-    go('galresults',{gGroups:gs,gSel:null,err:'',gPick:gs.length===1?gs[0].hearings.filter(h=>!h.gal_in).map(h=>h.id):[]})}
+    go('galresults',{gGroups:gs,gSel:null,err:'',gPick:[]})}
   catch(e){S.busy=false;if(!e.status)online(false);render()}
 }
 async function galCheckIn(){
