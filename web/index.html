@@ -204,8 +204,8 @@ function render(){
     return;
   }
   if(S.screen==='board'){
-    const hs=S.board,n=hs?hs.length:0,ci=n?hs.filter(h=>h.checked_in&&!h.partial).length:0,pt=n?hs.filter(h=>h.partial).length:0;
-    v.innerHTML=`<div><h2>Today's hearings</h2><p class="lead" style="margin-top:8px">${S.boardErr?esc(S.boardErr):!hs?'Loading…':n?`${n} hearing${n===1?'':'s'} today · ${ci} checked in · ${pt} partly checked in.`:'No hearings are scheduled today.'}</p></div>
+    const hs=S.board,n=hs?hs.length:0,ci=n?hs.filter(h=>h.checked_in&&!h.partial).length:0,pt=n?hs.filter(h=>h.partial).length:0,rooms=n?[...new Set(hs.map(h=>h.room))]:[];
+    v.innerHTML=`<div><h2>Today's Hearings${rooms.length===1?' for Courtroom '+esc(rooms[0]):''}</h2><p class="lead" style="margin-top:8px">${S.boardErr?esc(S.boardErr):!hs?'Loading…':n?`${n} hearing${n===1?'':'s'} today · ${ci} checked in · ${pt} partly checked in.`:'No hearings are scheduled today.'}</p></div>
       ${n?`<div class="dk">${hs.map(h=>`<div class="dkr${h.checked_in?(h.partial?' pt':' in'):''}"><b class="dkt">${t12(h.time)}</b><div><div class="n">${esc(h.name)}</div><div class="m">${esc(h.type)} · ${esc(h.case)}</div></div>${h.checked_in?(h.partial?'<span class="badge part">Partial check-in</span>':'<span class="badge">Checked in</span>'):'<span class="badge off">Not checked in</span>'}</div>`).join('')}</div>`:''}
       <div class="actions stick"><button class="btn ghost" id="home">Back</button><button class="btn go" id="bcheck">Check in</button></div>`;
     $('home').onclick=()=>go('attract',{board:null});$('bcheck').onclick=()=>go('search',{q:'',err:'',board:null});
