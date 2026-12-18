@@ -30,7 +30,7 @@ Staff PC (any browser) ───┘     nginx :80           └─ /api/  ─►
 
 1. **Start:** "Check in for your court date". Shows today's hearing count.
 2. **Search** by last name (2+ letters) or by the last 4 digits of the case number.
-3. **Results:** names are shortened ("L. Garcia") and case numbers are masked (`PR 26-••72`).
+3. **Results:** the full name as written in the case caption ("Luis Garcia"; a nickname in parentheses is kept), with the case number masked (`PR 26-••72`).
 4. **Last-name search:** "Is this your hearing?" with the details, then **Yes, check me in**. No PIN by default; see `CHECKIN_REQUIRE_PIN`.
    **Case-number search:** tapping the hearing checks in right away, because the 4 digits typed are the PIN.
 5. **"Have all the parties for this hearing arrived?"** Yes, or No / not sure. The check-in is saved as *partial* first, so walking away never marks a case complete. A later "Yes" from anyone in the case upgrades it.
@@ -38,7 +38,7 @@ Staff PC (any browser) ───┘     nginx :80           └─ /api/  ─►
 
 ### Today's hearings
 
-The start screen's **Today's hearings** button lists every hearing on today's docket in time order, each marked **Checked in**, **Partial check-in** or **Not checked in**, with a count at the top. It shows only what the search results show (first initial + surname, masked case number) and refreshes every few seconds while open. **Check in** goes to the search screen; the 45-second idle reset applies.
+The start screen's **Today's hearings** button lists every hearing on today's docket in time order, each marked **Checked in**, **Partial check-in** or **Not checked in**, with a count at the top. It shows what the search results show (full caption name, masked case number) and refreshes every few seconds while open. **Check in** goes to the search screen; the 45-second idle reset applies.
 
 ### Guardian ad Litem check-in
 
@@ -92,7 +92,7 @@ Then press Ctrl+F5 on the staff board and restart OpenKiosk. Full screen is hand
 
 - **OpenKiosk is Firefox ESR 115.** Don't use `light-dark()`, `:has()`, CSS nesting or anything newer than Firefox 115.
 - The palette is a fixed dark theme on every browser.
-- The kiosk API must never return full names, full case numbers, attorneys or the PIN. `public()` in `checkin_api.py` is the only shape the kiosk sees.
+- The kiosk API shows the full caption name (since 2026-12-18) but must never return full case numbers, attorneys, GAL names, descriptions or the PIN. `public()` in `checkin_api.py` is the only shape the kiosk sees.
 
 ## Open items
 

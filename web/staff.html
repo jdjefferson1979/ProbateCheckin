@@ -153,11 +153,11 @@ function render(){
   $('fIn').textContent=cin;$('fInTxt').textContent=`of ${hs.length} checked in`;$('fBar').style.width=(hs.length?cin/hs.length*100:0)+'%';
   $('fWait').textContent=n('wait')+n('due');$('fDue').textContent=n('due');$('fMiss').textContent=n('miss');$('fPart').textContent=n('part');
   const q=F.q.trim().toLowerCase(),byArrival=F.status==='in'||F.status==='part';
-  const rows=st.filter(({h,s})=>(F.status==='all'||(F.status==='wait'?(s==='wait'||s==='due'):F.status==='in'?(s==='in'||s==='part'):s===F.status))&&(!q||(h.first+' '+h.last).toLowerCase().includes(q)||h.cs.toLowerCase().includes(q)||(h.gal||'').toLowerCase().includes(q)))
+  const rows=st.filter(({h,s})=>(F.status==='all'||(F.status==='wait'?(s==='wait'||s==='due'):F.status==='in'?(s==='in'||s==='part'):s===F.status))&&(!q||((h.full||'')+' '+h.first+' '+h.last).toLowerCase().includes(q)||h.cs.toLowerCase().includes(q)||(h.gal||'').toLowerCase().includes(q)))
     .sort((a,b)=>/* checkin-order */ byArrival?(a.h.checked.at-b.h.checked.at)||a.h.time.localeCompare(b.h.time):a.h.time.localeCompare(b.h.time)||a.h.last.localeCompare(b.h.last));
   const label={in:'Checked in',part:'Partial',wait:'Expected',due:'Due soon',miss:'Not arrived'};
   $('rows').innerHTML=rows.map(({h,s})=>{const c=h.checked,fresh=armed&&c&&!seen.has(h.id+':'+s);
-    return `<tr class="${fresh?'flash':''}"><td class="nw"><b>${t12(h.time)}</b></td><td><b>${esc(h.first)} ${esc(h.last)}</b><span class="s">${esc(h.type)} · ${esc(h.judge)}${h.gals&&h.gals.length?' · GAL: '+esc(h.gals.map(galName).join(', ')):''}</span></td><td class="nw">${esc(h.cs)}</td><td><span class="room">${esc(h.room)}</span></td>
+    return `<tr class="${fresh?'flash':''}"><td class="nw"><b>${t12(h.time)}</b></td><td><b>${esc(h.full||(h.first+' '+h.last))}</b><span class="s">${esc(h.type)} · ${esc(h.judge)}${h.gals&&h.gals.length?' · GAL: '+esc(h.gals.map(galName).join(', ')):''}</span></td><td class="nw">${esc(h.cs)}</td><td><span class="room">${esc(h.room)}</span></td>
     <td><span class="pill ${s}">${label[s]}${c?' · '+esc(fmt(c.at)):''}</span>${s==='part'?'<span class="s">Some parties not here yet</span>':c&&c.all_at&&c.all_at!==c.at?'<span class="s">All parties here '+esc(fmt(c.all_at))+'</span>':''}${c&&c.gal_at?'<span class="s">GAL here '+esc(fmt(c.gal_at))+'</span>':''}${c&&c.source==='staff'?'<span class="s">by staff</span>':''}</td>
     <td class="acts">${s==='part'?`<button class="sbtn go" data-id="${esc(h.id)}" data-a="parties">All here</button>`:''}<button class="sbtn ${c?'':'go'}" data-id="${esc(h.id)}" data-a="${c?'undo':'checkin'}">${c?'Undo':'Check in'}</button></td></tr>`}).join('');
   $('empty').hidden=rows.length>0;

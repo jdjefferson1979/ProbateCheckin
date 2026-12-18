@@ -205,8 +205,8 @@ function render(){
   }
   if(S.screen==='board'){
     const hs=S.board,n=hs?hs.length:0,ci=n?hs.filter(h=>h.checked_in&&!h.partial).length:0,pt=n?hs.filter(h=>h.partial).length:0;
-    v.innerHTML=`<div><h2>Today's hearings</h2><p class="lead" style="margin-top:8px">${S.boardErr?esc(S.boardErr):!hs?'Loading…':n?`${n} hearing${n===1?'':'s'} today · ${ci} checked in · ${pt} partly checked in. Names are shortened for privacy.`:'No hearings are scheduled today.'}</p></div>
-      ${n?`<div class="dk">${hs.map(h=>`<div class="dkr${h.checked_in?(h.partial?' pt':' in'):''}"><b class="dkt">${t12(h.time)}</b><div><div class="n">${esc(h.initial)}. ${esc(h.last)}</div><div class="m">${esc(h.type)} · ${esc(h.case)}</div></div>${h.checked_in?(h.partial?'<span class="badge part">Partial check-in</span>':'<span class="badge">Checked in</span>'):'<span class="badge off">Not checked in</span>'}</div>`).join('')}</div>`:''}
+    v.innerHTML=`<div><h2>Today's hearings</h2><p class="lead" style="margin-top:8px">${S.boardErr?esc(S.boardErr):!hs?'Loading…':n?`${n} hearing${n===1?'':'s'} today · ${ci} checked in · ${pt} partly checked in.`:'No hearings are scheduled today.'}</p></div>
+      ${n?`<div class="dk">${hs.map(h=>`<div class="dkr${h.checked_in?(h.partial?' pt':' in'):''}"><b class="dkt">${t12(h.time)}</b><div><div class="n">${esc(h.name)}</div><div class="m">${esc(h.type)} · ${esc(h.case)}</div></div>${h.checked_in?(h.partial?'<span class="badge part">Partial check-in</span>':'<span class="badge">Checked in</span>'):'<span class="badge off">Not checked in</span>'}</div>`).join('')}</div>`:''}
       <div class="actions stick"><button class="btn ghost" id="home">Back</button><button class="btn go" id="bcheck">Check in</button></div>`;
     $('home').onclick=()=>go('attract',{board:null});$('bcheck').onclick=()=>go('search',{q:'',err:'',board:null});
     return;
@@ -233,7 +233,7 @@ function render(){
     }else{
       const open=g.hearings.filter(h=>!h.gal_in),pk=S.gPick||[];
       v.innerHTML=`<div><h2>Your hearings today</h2><p class="lead" style="margin-top:8px">${esc(g.name)} · Guardian ad Litem.${open.length?' Tap each hearing you want to check in.':''}</p>${S.err?`<p class="err" style="text-align:left">${esc(S.err)}</p>`:''}</div>
-        <div class="list">${g.hearings.map((h,i)=>`<button class="card gcard${h.gal_in?'':pk.includes(h.id)?' sel':' off'}" data-i="${i}" ${h.gal_in||S.busy?'disabled':''}><div class="t">${t12(h.time).replace(/ (AM|PM)/,'')}<small>${t12(h.time).slice(-2)}</small></div><div class="n">${esc(h.initial)}. ${esc(h.last)}</div><div class="m">${esc(h.type)}</div><div class="m">${esc(h.case)} ${h.gal_in?'<span class="badge">Already checked in</span>':pk.includes(h.id)?'<span class="badge">✓ Selected</span>':'<span class="badge off">Tap to select</span>'}</div></button>`).join('')}</div>
+        <div class="list">${g.hearings.map((h,i)=>`<button class="card gcard${h.gal_in?'':pk.includes(h.id)?' sel':' off'}" data-i="${i}" ${h.gal_in||S.busy?'disabled':''}><div class="t">${t12(h.time).replace(/ (AM|PM)/,'')}<small>${t12(h.time).slice(-2)}</small></div><div class="n">${esc(h.name)}</div><div class="m">${esc(h.type)}</div><div class="m">${esc(h.case)} ${h.gal_in?'<span class="badge">Already checked in</span>':pk.includes(h.id)?'<span class="badge">✓ Selected</span>':'<span class="badge off">Tap to select</span>'}</div></button>`).join('')}</div>
         <div class="actions"><button class="btn ghost" id="back">Search again</button>${open.length>1?`<button class="btn ghost" id="gall">${pk.length===open.length?'Clear all':'Select all'}</button>`:''}<button class="btn go" id="gcheck" ${pk.length&&!S.busy?'':'disabled'}>${S.busy?'Checking in…':!open.length?'Already checked in':pk.length?`Check in ${pk.length} hearing${pk.length===1?'':'s'}`:'Select a hearing'}</button></div>`;
       v.querySelectorAll('.gcard').forEach(b=>b.onclick=()=>{const id=g.hearings[+b.dataset.i].id;S.gPick=pk.includes(id)?pk.filter(x=>x!==id):pk.concat(id);S.err='';render();poke()});
       $('gcheck').onclick=galCheckIn;
@@ -245,7 +245,7 @@ function render(){
   if(S.screen==='galdone'){
     const r=S.gDone;S.left=12;
     v.innerHTML=`<div class="row" style="gap:18px;display:flex;align-items:center"><div class="tick"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></div><div><h2>You're checked in!</h2><p class="lead" style="margin-top:4px">${esc(r.name)} · Guardian ad Litem · checked in at ${esc(fmt(r.at))} for ${r.count} hearing${r.count===1?'':'s'}.</p></div></div>
-      <div class="panel"><dl class="facts" style="margin:0">${r.hearings.map(h=>`<dt>${t12(h.time)}</dt><dd>${esc(h.initial)}. ${esc(h.last)} · ${esc(h.case)}</dd>`).join('')}</dl>
+      <div class="panel"><dl class="facts" style="margin:0">${r.hearings.map(h=>`<dt>${t12(h.time)}</dt><dd>${esc(h.name)} · ${esc(h.case)}</dd>`).join('')}</dl>
       <p class="hint" style="margin-top:18px">The courtroom clerk can see that you have arrived.</p></div>
       <div class="bar"><i id="cd" style="width:100%"></i></div>
       <div class="actions"><span></span><button class="btn go" id="fin">Done</button></div>`;
@@ -274,8 +274,8 @@ function render(){
   }
   if(S.screen==='results'||(S.screen==='parties'&&S.direct)){   /* case-direct */
     const m=S.results;
-    v.innerHTML=`<div><h2>${m.length?'Tap your hearing':'No hearing found today'}</h2><p class="lead" style="margin-top:8px">${m.length?`Searching for “${esc(S.q.trim())}”. Names are shortened for privacy.`:''}</p>${S.err?`<p class="err" style="text-align:left">${esc(S.err)}</p>`:''}</div>
-      ${m.length?`<div class="list">${m.map((d,i)=>`<button class="card" data-i="${i}" ${S.busy?'disabled':''}><div class="t">${t12(d.time).replace(/ (AM|PM)/,'')}<small>${t12(d.time).slice(-2)}</small></div><div class="n">${esc(d.initial)}. ${esc(d.last)}</div><div class="m">${esc(d.type)} · Courtroom ${esc(d.room)}</div><div class="m">${esc(d.case)}${d.checked_in?(d.partial?' <span class="badge part">Some parties here</span>':' <span class="badge">Checked in</span>'):''}</div></button>`).join('')}</div>`
+    v.innerHTML=`<div><h2>${m.length?'Tap your hearing':'No hearing found today'}</h2><p class="lead" style="margin-top:8px">${m.length?`Searching for “${esc(S.q.trim())}”.`:''}</p>${S.err?`<p class="err" style="text-align:left">${esc(S.err)}</p>`:''}</div>
+      ${m.length?`<div class="list">${m.map((d,i)=>`<button class="card" data-i="${i}" ${S.busy?'disabled':''}><div class="t">${t12(d.time).replace(/ (AM|PM)/,'')}<small>${t12(d.time).slice(-2)}</small></div><div class="n">${esc(d.name)}</div><div class="m">${esc(d.type)} · Courtroom ${esc(d.room)}</div><div class="m">${esc(d.case)}${d.checked_in?(d.partial?' <span class="badge part">Some parties here</span>':' <span class="badge">Checked in</span>'):''}</div></button>`).join('')}</div>`
       :`<div class="empty"><b style="font-size:20px">Not finding your hearing does not necessarily mean you don't have a court date.</b><p>Check the spelling or try your case number, then see the clerk's window for help.</p></div>`}
       <div class="actions"><button class="btn ghost" id="back">Search again</button><button class="btn ghost" id="home">Start over</button></div>`;
     v.querySelectorAll('.card').forEach(b=>b.onclick=()=>pick(m[+b.dataset.i]));
@@ -286,7 +286,7 @@ function render(){
   if(S.screen==='confirm'||S.screen==='parties'){
     const d=S.sel,ask=S.screen==='parties';
     v.innerHTML=`<div><h2>Is this your hearing?</h2></div>
-      <div class="cf"><div class="panel"><div style="font-size:28px;font-weight:800">${esc(d.initial)}. ${esc(d.last)}</div>
+      <div class="cf"><div class="panel"><div style="font-size:28px;font-weight:800">${esc(d.name)}</div>
         <dl class="facts"><dt>Time</dt><dd>${t12(d.time)}</dd><dt>Hearing</dt><dd>${esc(d.type)}</dd><dt>Courtroom</dt><dd>${esc(d.room)}</dd><dt>Judge</dt><dd>${esc(d.judge)}</dd><dt>Case</dt><dd>${esc(d.case)}</dd></dl></div>
       ${S.needPin?`<div class="panel" id="codeBox"><div style="font-weight:800;font-size:20px;text-align:center">Enter the last 4 digits of your case number</div>
         <div class="dots">${[0,1,2,3].map(i=>`<i class="${ask||i<S.code.length?'f':''}"></i>`).join('')}</div><p class="err">${esc(S.err)}</p>
@@ -332,7 +332,7 @@ function askParties(v,d){
         <div class="ok"><span class="tick sm"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>${S.pin?'Case number verified':'Hearing confirmed'}</div>
         <h2 id="askT">Have all the parties for this hearing arrived?</h2>
         <p class="sub">Everyone who needs to be at this hearing, such as the other parties and their attorneys. If you're not sure, tap No.</p>
-        <p class="who"><b>${esc(d.initial)}. ${esc(d.last)}</b> · ${t12(d.time)} · Courtroom ${esc(d.room)}</p>
+        <p class="who"><b>${esc(d.name)}</b> · ${t12(d.time)} · Courtroom ${esc(d.room)}</p>
         <div class="ask"><button class="yn yes" data-all="1" ${S.busy?'disabled':''}>Yes<small>Everyone is here</small></button><button class="yn no" data-all="0" ${S.busy?'disabled':''}>No<small>Some are still on the way, or I'm not sure</small></button></div></div></div>`);
   v.querySelectorAll('.yn').forEach(b=>b.onclick=()=>parties(b.dataset.all==='1'));
   const y=v.querySelector('.yn.yes');if(y&&!S.busy)y.focus({preventScroll:true});

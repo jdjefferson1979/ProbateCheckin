@@ -11,7 +11,8 @@ The docket comes from /var/lib/checkin/dockets/schedule_<today>.json, written by
 import_docket from the AS/400 JUSB2051B schedule PDF. If no file exists for today the docket
 is empty. The fictional demo docket is only used when CHECKIN_DEMO=1 is set explicitly.
 
-Kiosk endpoints (public touchscreen; never return full names or case numbers):
+Kiosk endpoints (public touchscreen; full caption name since 2026-12-18, but never full case numbers,
+attorneys or the PIN):
     GET  /api/kiosk/status
     GET  /api/kiosk/search?mode=name|case&q=...
     POST /api/kiosk/checkin      {"id": "...", "code": "1234"[, "all": true|false]}
@@ -37,6 +38,7 @@ import csv
 import datetime
 import io
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -93,7 +95,7 @@ def demo_docket(court, county):
     for i, r in enumerate(BASE):
         num = str(1000 + ((i * 7919 + h * 13) % 9000))
         pre = SHOW_AS.get(r[5], r[5])
-        out.append({"id": f"{pre}-26-{num}", "last": r[0], "first": r[1], "time": r[2], "room": ROOM,
+        out.append({"id": f"{pre}-26-{num}", "last": r[0], "first": r[1], "full": f"{r[1]} {r[0]}", "time": r[2], "room": ROOM,
                     "type": r[4], "cs": f"{pre} 26-{num}", "l4": num, "judge": JUDGE, "demo": True,
                     "gals": DEMO_GALS.get(i, []), "gal": "; ".join(DEMO_GALS.get(i, []))})
     return out
@@ -123,6 +125,22 @@ def split_name(caption_name):
     if len(rest) > 1 and len(rest[0].rstrip(".")) == 1:
         rest = rest[1:]                                   # drop middle initial
     return first.title(), " ".join(x.title() if x.upper() not in SUFFIXES else x.capitalize() for x in rest)
+
+
+def full_name(caption_name):
+    """Full name as written in the caption, for the kiosk: 'ANNA (ANNIE)M GARZA' -> 'Anna (Annie) M Garza'.
+    Trust captions use the name after "IN THE MATTER OF TRUST OF". A space is added after a closing
+    parenthesis the report runs into the next word."""
+    n = caption_name.strip()
+    if n.upper().startswith("IN THE MATTER OF TRUST OF "):
+        n = n[len("IN THE MATTER OF TRUST OF "):]
+    n = re.sub(r"\)(?=\w)", ") ", n)
+    out = []
+    for w in n.split():
+        u = w.upper().rstrip(".,")
+        t = w.upper() if u in ("II", "III", "IV", "V") else w.capitalize() if u in ("JR", "SR") else w.title()
+        out.append(re.sub(r"\bMc([a-z])(?=[a-z])", lambda m: "Mc" + m.group(1).upper(), t))   # MCDONALD -> McDonald
+    return " ".join(out)
 
 
 def category(type_code):
@@ -155,7 +173,7 @@ def real_docket(day):
             continue
         first, last = split_name(r["name"])
         merged[hid] = {
-            "id": hid, "first": first or "-", "last": last, "time": r["hearing_time"],
+            "id": hid, "first": first or "-", "last": last, "full": full_name(r["name"]), "time": r["hearing_time"],
             "room": r["courtroom"], "type": f"{category(r['type_code'])}: {r['hearing_type'].lower()}",
             "cs": f"{r['case_prefix']} {r['case_id'].split()[1]}-{seq}", "l4": r["pin"],
             "judge": f"Judge {r['judge']}" if r["judge"] else "",
@@ -332,7 +350,7 @@ def health():
 
 # ---- kiosk
 def public(d, ck):
-    out = {"id": d["id"], "initial": d["first"][0], "last": d["last"], "time": d["time"], "room": d["room"],
+    out = {"id": d["id"], "name": d["full"], "initial": d["first"][0], "last": d["last"], "time": d["time"], "room": d["room"],
            "type": d["type"], "judge": d["judge"], "case": mask(d), "checked_in": d["id"] in ck,
            "partial": d["id"] in ck and not ck[d["id"]]["all_present"]}
     if d.get("demo"):                     # PIN hint only on the fictional docket, never real data
@@ -478,7 +496,7 @@ def kiosk_galcheckin():
     if changed:
         bump_rev()
     return jsonify({"ok": True, "at": now, "count": len(hs),
-                    "hearings": [{"id": d["id"], "time": d["time"], "initial": d["first"][0], "last": d["last"],
+                    "hearings": [{"id": d["id"], "time": d["time"], "name": d["full"], "initial": d["first"][0], "last": d["last"],
                                   "type": d["type"], "case": mask(d),
                                   "already": bool(before.get(d["id"], {}).get("gal_at"))} for d in hs]})
 
