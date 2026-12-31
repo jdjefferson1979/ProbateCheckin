@@ -108,7 +108,7 @@ def demo_docket(court, county):
 DOCKET_DIR = os.environ.get("CHECKIN_DOCKETS", "/var/lib/checkin/dockets")
 SUFFIXES = {"JR", "SR", "II", "III", "IV", "V"}
 CATEGORY = [("EST", "Estate"), ("PRG/C", "Guardianship & conservatorship"), ("PRGDN", "Guardianship"),
-            ("PRCON", "Conservatorship"), ("PRTRU", "Trust")]
+            ("PRCON", "Conservatorship"), ("PRTRU", "Trust"), ("ADOP", "Adoption"), ("INHTAX", "Inheritance tax")]
 _cache = {}                                               # docket path -> (mtime_ns, rows); today + future days
 
 
@@ -128,10 +128,18 @@ def split_name(caption_name):
     return first.title(), " ".join(x.title() if x.upper() not in SUFFIXES else x.capitalize() for x in rest)
 
 
+def confidential(caption_name):
+    """Adoption (AD) cases come with the caption blanked out as asterisks."""
+    n = caption_name.strip()
+    return bool(n) and set(n) <= {"*"}
+
+
 def full_name(caption_name):
     """Full name as written in the caption, for the kiosk: 'ANNA (ANNIE)M GARZA' -> 'Anna (Annie) M Garza'.
     Trust captions use the name after "IN THE MATTER OF TRUST OF". A space is added after a closing
     parenthesis the report runs into the next word."""
+    if confidential(caption_name):
+        return "Confidential case"
     n = caption_name.strip()
     if n.upper().startswith("IN THE MATTER OF TRUST OF "):
         n = n[len("IN THE MATTER OF TRUST OF "):]
@@ -173,7 +181,7 @@ def real_docket(day):
                 m["desc"].append(r["description"].strip())
             m["gals"] += [g for g in gals if g not in m["gals"]]
             continue
-        first, last = split_name(r["name"])
+        first, last = ("-", "") if confidential(r["name"]) else split_name(r["name"])   # no name to search on
         merged[hid] = {
             "id": hid, "first": first or "-", "last": last, "full": full_name(r["name"]), "time": r["hearing_time"],
             "room": r["courtroom"], "type": f"{category(r['type_code'])}: {r['hearing_type'].lower()}",
@@ -237,7 +245,10 @@ def gal_info(raw):
     The report cuts names at 20 characters, so the key uses only last + first name."""
     parts = [p.strip() for p in raw.split(",")]
     last, first = parts[0], (parts[1] if len(parts) > 1 else "")
-    return {"key": f"{last.upper()}|{first.upper()}", "last": last, "first": first,
+    # the report sometimes reverses a hyphenated surname for the same GAL (Lane-Garza / Garza-Lane):
+    # the key sorts the parts so both spellings are one GAL
+    key_last = "-".join(sorted(x.strip() for x in last.upper().split("-")))
+    return {"key": f"{key_last}|{first.upper()}", "last": last, "first": first,
             "name": f"{first} {last}".strip()}
 
 
@@ -485,12 +496,15 @@ def kiosk_gal():
             g = gal_info(raw)
             if not g["last"] or not gal_name_matches(g, q):
                 continue
-            grp = groups.setdefault(g["key"], {"key": g["key"], "name": g["name"], "hearings": []})
+            grp = groups.setdefault(g["key"], {"key": g["key"], "name": g["name"], "hearings": [], "names": {}})
+            grp["names"][g["name"]] = grp["names"].get(g["name"], 0) + 1
             if any(h["id"] == d["id"] for h in grp["hearings"]):
                 continue
             h = public(d, ck)
             h["gal_in"] = bool(ck.get(d["id"], {}).get("gal_at"))
             grp["hearings"].append(h)
+    for g in groups.values():                             # show the spelling used most often
+        g["name"] = max(g.pop("names").items(), key=lambda kv: (kv[1], kv[0]))[0]
     out = sorted(groups.values(), key=lambda g: g["name"])
     for g in out:
         g["hearings"].sort(key=lambda h: (h["time"], h["last"]))

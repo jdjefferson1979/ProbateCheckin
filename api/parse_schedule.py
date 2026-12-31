@@ -18,7 +18,7 @@ from datetime import datetime
 
 CASE_RE = re.compile(r"^(?P<old>\S+)?\s+(?P<pfx>[A-Z]{2}) (?P<yy>\d\d)\s+(?P<seq>\d{1,7})\s{2,}(?P<cap>\S.*)$")
 LOC_RE = re.compile(r"(Douglas Co\. Ctrm\. #(\d+)|Ctrm\. #(\d+))")
-SESS_RE = re.compile(r"^\s+(\d{1,2}:\d\d [AP]M)\s+(\d\d/\d\d/\d{4})\s*$")
+SESS_RE = re.compile(r"^\s+(\d{1,2}:\d\d [AP]M)\s+(\d{1,2}/\d{1,2}/\d{4})\s*$")   # months 1-9 are not zero-padded (1/04/2027)
 JUDGE_RE = re.compile(r"^(\d{4,6})\s+(\S.*)$")
 ROLES = ("DECEASED", "WARD", "PROTECTED PERSON", "MINOR")
 MINOR_TYPES = ("MIN",)  # type codes ending in MIN = minor (PRCONMIN, PRGDNMIN)
