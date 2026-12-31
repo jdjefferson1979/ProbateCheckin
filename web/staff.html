@@ -59,6 +59,10 @@ td .s{display:block;color:var(--soft);font-size:13px}
 .pill{display:inline-block;white-space:nowrap;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px}
 .pill.in{background:var(--okbg);color:var(--ok)}.pill.wait{background:var(--line);color:var(--soft)}.pill.miss{background:var(--accbg);color:var(--acc)}.pill.due,.pill.part{background:#3a3216;color:var(--due)}
 .fig.part b{color:var(--due)}
+[hidden]{display:none!important}
+.pill.sched{background:var(--line);color:var(--soft)}
+#day{font-weight:600}
+.fnote{margin:0;padding:14px 18px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--soft)}.fnote b{color:var(--ink)}
 td.acts{white-space:nowrap}td.acts .sbtn+.sbtn{margin-left:6px}
 .sbtn{min-height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--line);font-weight:600;font-size:14px;white-space:nowrap;background:var(--panel)}
 .sbtn.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -83,7 +87,8 @@ tr.flash td{animation:flash 2.5s ease-out}
   <span class="clock" id="clock">--:--</span>
 </header>
 <div class="wrap">
-  <div class="figs">
+  <p class="fnote" id="futNote" hidden></p>
+  <div class="figs" id="figs">
     <div class="fig ok"><b id="fIn">0</b><span id="fInTxt">checked in</span><div class="meter"><i id="fBar" style="width:0"></i></div></div>
     <div class="fig part"><b id="fPart">0</b><span>checked in, but not all parties here</span></div>
     <div class="fig"><b id="fWait">0</b><span>still expected today</span></div>
@@ -92,6 +97,7 @@ tr.flash td{animation:flash 2.5s ease-out}
   </div>
 
   <div class="bar">
+    <select id="day" aria-label="Docket date"><option value="">Today</option></select>
     <div class="seg" id="statusSeg"><button data-f="all">All</button><button data-f="in">Checked in</button><button data-f="part">Partial</button><button data-f="wait">Not yet</button><button data-f="miss">Missed</button></div>
     <input type="search" id="q" placeholder="Search name, case number or GAL" aria-label="Search name, case number or GAL">
   </div>
@@ -103,7 +109,7 @@ tr.flash td{animation:flash 2.5s ease-out}
     </div>
   </div>
 
-  <div class="foot">
+  <div class="foot" id="foot">
     <a class="sbtn" href="api/staff/export.csv" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">Download CSV</a>
     <button class="sbtn" id="copy">Copy check-ins as CSV</button>
     <button class="sbtn" id="clear">Clear all check-ins</button>
@@ -121,7 +127,10 @@ const fmt=ms=>new Date(ms).toLocaleTimeString([], {hour:'numeric',minute:'2-digi
 const minutes=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
 const nowMin=()=>{const n=new Date();return n.getHours()*60+n.getMinutes()};
 const galName=g=>{const p=g.split(',').map(x=>x.trim());return ((p[1]||'')+' '+p[0]).trim()};   /* gal-checkin */
-let data=null,rev=-1,lastMin=-1,F={status:'all',q:''},seen=new Set(),armed=false;
+let data=null,rev=-1,lastMin=-1,F={status:'all',q:'',day:''},seen=new Set(),armed=false;
+/* future-days: pick today or a future day with an imported docket; future days are read-only. */
+const longDate=d=>new Date(d+'T12:00:00').toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'});
+const shortDate=d=>new Date(d+'T12:00:00').toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'});
 
 async function api(path,body){
   const o={cache:'no-store'};
@@ -131,43 +140,56 @@ async function api(path,body){
   return j;
 }
 function online(ok){const l=$('live');l.classList.toggle('off',!ok);l.lastChild.textContent=ok?'Live':'Offline: cannot reach the Pi'}
-function state(h){if(h.checked)return h.checked.all_present===false?'part':'in';const diff=minutes(h.time)-nowMin();return diff<0?'miss':diff<=30?'due':'wait'}
+function state(h){if(data&&data.future)return 'sched';if(h.checked)return h.checked.all_present===false?'part':'in';const diff=minutes(h.time)-nowMin();return diff<0?'miss':diff<=30?'due':'wait'}
 
 async function load(force){
   try{
-    const d=await api('staff/docket');online(true);$('demo').hidden=!d.demo;
+    const d=await api('staff/docket'+(F.day?'?day='+encodeURIComponent(F.day):''));online(true);$('demo').hidden=!d.demo;
     const m=nowMin();
-    if(force||!data||d.rev!==rev||m!==lastMin||d.court!==data.court||d.county!==data.county){
+    if(force||!data||d.rev!==rev||m!==lastMin||d.court!==data.court||d.county!==data.county||d.day!==data.day){
       const ctl=!data||d.court!==data.court||d.county!==data.county;
       data=d;rev=d.rev;lastMin=m;$('courtName').textContent=d.name;
       if(ctl)controls();render();
     }
-  }catch(e){online(false)}
+  }catch(e){
+    if(F.day&&/today and future/.test(e.message)){F.day='';$('day').value='';loadDays();load(true);return}   // that day has passed
+    online(false)}
+}
+async function loadDays(){
+  try{const r=await api('staff/days'),sel=$('day'),cur=F.day;
+    sel.innerHTML=r.days.map(x=>`<option value="${x.day===r.today?'':esc(x.day)}">${x.day===r.today?'Today':esc(shortDate(x.day))} · ${x.hearings} hearing${x.hearings===1?'':'s'}</option>`).join('');
+    if(cur&&!r.days.some(x=>x.day===cur&&x.day!==r.today)){F.day='';load(true)}
+    sel.value=F.day;
+  }catch(e){}
 }
 function controls(){
   $('statusSeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===F.status));
 }
 function render(){
   if(!data)return;
+  const fut=data.future;$('figs').hidden=fut;$('statusSeg').hidden=fut;$('foot').hidden=fut;$('futNote').hidden=!fut;
+  if(fut)$('futNote').innerHTML=`<b>Upcoming docket for ${esc(longDate(data.day))}</b> · ${data.hearings.length} hearing${data.hearings.length===1?'':'s'} scheduled. Read-only: check-ins open on the day.`;
   const hs=data.hearings,st=hs.map(h=>({h,s:state(h)})),n=k=>st.filter(x=>x.s===k).length,cin=n('in')+n('part');
   $('fIn').textContent=cin;$('fInTxt').textContent=`of ${hs.length} checked in`;$('fBar').style.width=(hs.length?cin/hs.length*100:0)+'%';
   $('fWait').textContent=n('wait')+n('due');$('fDue').textContent=n('due');$('fMiss').textContent=n('miss');$('fPart').textContent=n('part');
-  const q=F.q.trim().toLowerCase(),byArrival=F.status==='in'||F.status==='part';
-  const rows=st.filter(({h,s})=>(F.status==='all'||(F.status==='wait'?(s==='wait'||s==='due'):F.status==='in'?(s==='in'||s==='part'):s===F.status))&&(!q||((h.full||'')+' '+h.first+' '+h.last).toLowerCase().includes(q)||h.cs.toLowerCase().includes(q)||(h.gal||'').toLowerCase().includes(q)))
+  const q=F.q.trim().toLowerCase(),byArrival=!fut&&(F.status==='in'||F.status==='part');
+  const rows=st.filter(({h,s})=>(fut||F.status==='all'||(F.status==='wait'?(s==='wait'||s==='due'):F.status==='in'?(s==='in'||s==='part'):s===F.status))&&(!q||((h.full||'')+' '+h.first+' '+h.last).toLowerCase().includes(q)||h.cs.toLowerCase().includes(q)||(h.gal||'').toLowerCase().includes(q)))
     .sort((a,b)=>/* checkin-order */ byArrival?(a.h.checked.at-b.h.checked.at)||a.h.time.localeCompare(b.h.time):a.h.time.localeCompare(b.h.time)||a.h.last.localeCompare(b.h.last));
-  const label={in:'Checked in',part:'Partial',wait:'Expected',due:'Due soon',miss:'Not arrived'};
+  const label={in:'Checked in',part:'Partial',wait:'Expected',due:'Due soon',miss:'Not arrived',sched:'Scheduled'};
   $('rows').innerHTML=rows.map(({h,s})=>{const c=h.checked,fresh=armed&&c&&!seen.has(h.id+':'+s);
     return `<tr class="${fresh?'flash':''}"><td class="nw"><b>${t12(h.time)}</b></td><td><b>${esc(h.full||(h.first+' '+h.last))}</b><span class="s">${esc(h.type)} · ${esc(h.judge)}${h.gals&&h.gals.length?' · GAL: '+esc(h.gals.map(galName).join(', ')):''}</span></td><td class="nw">${esc(h.cs)}</td><td><span class="room">${esc(h.room)}</span></td>
     <td><span class="pill ${s}">${label[s]}${c?' · '+esc(fmt(c.at)):''}</span>${s==='part'?'<span class="s">Some parties not here yet</span>':c&&c.all_at&&c.all_at!==c.at?'<span class="s">All parties here '+esc(fmt(c.all_at))+'</span>':''}${c&&c.gal_at?'<span class="s">GAL here '+esc(fmt(c.gal_at))+'</span>':''}${c&&c.source==='staff'?'<span class="s">by staff</span>':''}</td>
-    <td class="acts">${s==='part'?`<button class="sbtn go" data-id="${esc(h.id)}" data-a="parties">All here</button>`:''}<button class="sbtn ${c?'':'go'}" data-id="${esc(h.id)}" data-a="${c?'undo':'checkin'}">${c?'Undo':'Check in'}</button></td></tr>`}).join('');
+    <td class="acts">${fut?'':`${s==='part'?`<button class="sbtn go" data-id="${esc(h.id)}" data-a="parties">All here</button>`:''}<button class="sbtn ${c?'':'go'}" data-id="${esc(h.id)}" data-a="${c?'undo':'checkin'}">${c?'Undo':'Check in'}</button>`}</td></tr>`}).join('');
   $('empty').hidden=rows.length>0;
-  $('tblTitle').textContent=(F.status==='all'&&!q?"Today's docket":`Today's docket · ${rows.length} shown`)+(byArrival?' · in check-in order':'');
+  const ttl=fut?`Docket for ${longDate(data.day)}`:"Today's docket";
+  $('tblTitle').textContent=((fut||F.status==='all')&&!q?ttl:`${ttl} · ${rows.length} shown`)+(byArrival?' · in check-in order':'');
   $('rows').querySelectorAll('[data-id]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('staff/'+b.dataset.a,b.dataset.a==='parties'?{id:b.dataset.id,all:true}:{id:b.dataset.id})}catch(e){$('msg').textContent=e.message}load(true)});
   seen=new Set(st.filter(x=>x.h.checked).map(x=>x.h.id+':'+x.s));armed=true;
 }
 
 $('statusSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{F.status=b.dataset.f;controls();render()});
 $('q').oninput=e=>{F.q=e.target.value;render()};
+$('day').onchange=e=>{F.day=e.target.value;load(true)};
 let clearArmed=false;
 $('clear').onclick=async()=>{
   if(!clearArmed){clearArmed=true;$('clear').textContent='Tap again to clear';setTimeout(()=>{clearArmed=false;$('clear').textContent='Clear all check-ins'},3000);return}
@@ -182,6 +204,7 @@ $('copy').onclick=async()=>{
 function tick(){$('clock').textContent=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}
 tick();setInterval(tick,15000);
 load(true);setInterval(()=>load(false),3000);
+loadDays();setInterval(loadDays,60000);
 }
 </script>
 </body>

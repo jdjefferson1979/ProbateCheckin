@@ -49,7 +49,7 @@ The start screen also has a **Guardian ad Litem check-in** button.
 3. They tap each hearing they want to check in (or **Select all** when they have several). **Check in N hearings** checks them in on the selected hearings at once.
 4. A case nobody had checked in yet becomes *partial* (a party later answering "all parties here" completes it). On a case already checked in, only the GAL's arrival time is added. The same "Court staff will come out…" pop-up follows.
 
-The staff board polls every 3 seconds. It shows Checked in / Partial / Expected / Due soon / Not arrived, with **All here**, **Check in** and **Undo** buttons, CSV export, and Clear all. The Checked in and Partial tabs list cases in check-in order. Each row shows the case's GAL(s) and, once they've checked in, **GAL here** with the time; the search box also matches GAL names.
+The staff board polls every 3 seconds. It shows Checked in / Partial / Expected / Due soon / Not arrived, with **All here**, **Check in** and **Undo** buttons, CSV export, and Clear all. The Checked in and Partial tabs list cases in check-in order. A date picker next to the filters shows **today** or any **future day with an imported docket** (with its hearing count); a future day is a read-only list marked *Scheduled*, with no check-in buttons, figures or CSV/clear controls. Each row shows the case's GAL(s) and, once they've checked in, **GAL here** with the time; the search box also matches GAL names.
 
 ## Configuration (API environment)
 

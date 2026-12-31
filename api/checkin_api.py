@@ -24,7 +24,8 @@ attorneys or the PIN):
         complete; false leaves it as it is. A "yes" from any party later upgrades a partial case.
 
 Staff endpoints (staff PC; restrict by IP in nginx, see checkin-site.conf):
-    GET  /api/staff/docket
+    GET  /api/staff/docket[?day=YYYY-MM-DD]   today (default) or a future day with an imported docket (read-only)
+    GET  /api/staff/days         today plus every future day that has an imported docket, with hearing counts
     POST /api/staff/checkin      {"id": "..."}
     POST /api/staff/undo         {"id": "..."}
     POST /api/staff/parties      {"id": "...", "all": true|false}
@@ -108,7 +109,7 @@ DOCKET_DIR = os.environ.get("CHECKIN_DOCKETS", "/var/lib/checkin/dockets")
 SUFFIXES = {"JR", "SR", "II", "III", "IV", "V"}
 CATEGORY = [("EST", "Estate"), ("PRG/C", "Guardianship & conservatorship"), ("PRGDN", "Guardianship"),
             ("PRCON", "Conservatorship"), ("PRTRU", "Trust")]
-_cache = {"key": None, "rows": []}
+_cache = {}                                               # docket path -> (mtime_ns, rows); today + future days
 
 
 def split_name(caption_name):
@@ -150,11 +151,12 @@ def category(type_code):
 def real_docket(day):
     path = os.path.join(DOCKET_DIR, f"schedule_{day}.json")
     try:
-        key = (path, os.stat(path).st_mtime_ns)
+        mtime = os.stat(path).st_mtime_ns
     except FileNotFoundError:
         return None
-    if _cache["key"] == key:
-        return _cache["rows"]
+    hit = _cache.get(path)
+    if hit and hit[0] == mtime:
+        return hit[1]
     import json
     with open(path) as f:
         rows = json.load(f)
@@ -186,16 +188,33 @@ def real_docket(day):
     for d in out:
         d["desc"] = " / ".join(d["desc"])
         d["gal"] = "; ".join(d["gals"])
-    _cache.update(key=key, rows=out)
+    _cache[path] = (mtime, out)
+    for k in [k for k in _cache if os.path.basename(k)[9:19] < today()]:   # drop past days
+        _cache.pop(k, None)
     return out
 
 
-def load_docket(court, county):
-    """Today's hearings: the imported docket file, or the demo docket if none and CHECKIN_DEMO=1."""
-    rows = real_docket(today())
+def load_docket(court, county, day=None):
+    """A day's hearings (default today): the imported docket file, or for today the demo docket
+    if none and CHECKIN_DEMO=1."""
+    day = day or today()
+    rows = real_docket(day)
     if rows is not None:
         return rows
-    return demo_docket(court, county) if DEMO else []
+    return demo_docket(court, county) if DEMO and day == today() else []
+
+
+def docket_days():
+    """Today plus every future day that has an imported docket file, in date order."""
+    days = {today()}
+    try:
+        for f in os.listdir(DOCKET_DIR):
+            m = re.fullmatch(r"schedule_(\d{4}-\d{2}-\d{2})\.json", f)
+            if m and m.group(1) >= today():
+                days.add(m.group(1))
+    except FileNotFoundError:
+        pass
+    return sorted(days)
 
 
 def using_demo(dk):
@@ -511,11 +530,25 @@ def kiosk_galcheckin():
 # ---- staff
 @app.get("/api/staff/docket")
 def staff_docket():
+    """Today's docket with check-ins, or (?day=) a future day's imported docket, read-only."""
     court, county = current()
-    ck = checks(court, county)
-    hearings = [{k: v for k, v in d.items() if k != "l4"} | {"checked": ck.get(d["id"])} for d in load_docket(court, county)]
+    day = request.args.get("day") or today()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        return err("day must be YYYY-MM-DD.", 400)
+    if day < today():
+        return err("Only today and future days can be shown.", 400)
+    future = day != today()
+    ck = {} if future else checks(court, county)
+    hearings = [{k: v for k, v in d.items() if k != "l4"} | {"checked": ck.get(d["id"])} for d in load_docket(court, county, day)]
     return jsonify({"court": court, "county": county, "name": court_name(court, county), "counties": COUNTIES,
+                    "day": day, "today": today(), "future": future,
                     "rev": int(get_setting("rev", "0")), "now": int(time.time() * 1000), "demo": using_demo(hearings), "hearings": hearings})
+
+
+@app.get("/api/staff/days")
+def staff_days():
+    court, county = current()
+    return jsonify({"today": today(), "days": [{"day": d, "hearings": len(load_docket(court, county, d))} for d in docket_days()]})
 
 
 @app.post("/api/staff/checkin")
